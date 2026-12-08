@@ -49,10 +49,11 @@ async function startServer() {
     }
 
     try {
+      const lang = req.query.lang === 'en' ? 'en' : 'fr';
       const url = new URL('https://geocoding-api.open-meteo.com/v1/search');
       url.searchParams.set('name', q);
       url.searchParams.set('count', '6');
-      url.searchParams.set('language', 'en');
+      url.searchParams.set('language', lang);
       url.searchParams.set('format', 'json');
 
       const upstream = await fetchJsonWithTimeout(url.toString(), 8000);
@@ -173,6 +174,69 @@ async function startServer() {
     } catch (err) {
       console.error('NASA POWER proxy error:', err);
       res.status(502).json({ error: 'NASA POWER satellite climatology service temporarily unavailable' });
+    }
+  });
+
+  // 5. Same-origin map tile proxy (avoids iframe/browser third-party tile & referrer blocks)
+  app.get('/api/tiles/:provider/:z/:x/:y', async (req: Request, res: Response) => {
+    const provider = String(req.params.provider ?? '');
+    const z = Number.parseInt(String(req.params.z ?? ''), 10);
+    const x = Number.parseInt(String(req.params.x ?? ''), 10);
+    const y = Number.parseInt(String(req.params.y ?? ''), 10);
+
+    if (
+      !Number.isInteger(z) ||
+      !Number.isInteger(x) ||
+      !Number.isInteger(y) ||
+      z < 0 ||
+      z > 19 ||
+      x < 0 ||
+      y < 0 ||
+      x >= Math.pow(2, z) ||
+      y >= Math.pow(2, z)
+    ) {
+      res.status(400).send('Invalid tile coordinates');
+      return;
+    }
+
+    let upstreamUrl: string | null = null;
+    if (provider === 'esri') {
+      upstreamUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+    } else if (provider === 'carto_labels') {
+      const sub = ['a', 'b', 'c', 'd'][(x + y) % 4];
+      upstreamUrl = `https://${sub}.basemaps.cartocdn.com/dark_only_labels/${z}/${x}/${y}.png`;
+    } else if (provider === 'osm') {
+      upstreamUrl = `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+    } else if (provider === 'topo') {
+      const sub = ['a', 'b', 'c'][(x + y) % 3];
+      upstreamUrl = `https://${sub}.tile.opentopomap.org/${z}/${x}/${y}.png`;
+    }
+
+    if (!upstreamUrl) {
+      res.status(404).send('Unknown tile provider');
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const upstream = await fetch(upstreamUrl, {
+        headers: { 'User-Agent': 'HelioscopeObservatory/1.0' },
+        signal: controller.signal,
+      });
+      if (!upstream.ok) {
+        res.status(upstream.status).end();
+        return;
+      }
+      const contentType = upstream.headers.get('content-type') || 'image/png';
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.send(buf);
+    } catch {
+      res.status(502).end();
+    } finally {
+      clearTimeout(timer);
     }
   });
 

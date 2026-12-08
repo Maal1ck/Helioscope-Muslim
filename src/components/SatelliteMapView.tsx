@@ -1,13 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import { Compass, Layers, Radar, SunMedium } from 'lucide-react';
-import type { DailySolarSchedule, GeoLocation, SolarPosition } from '../types/helioscope';
+import type { DailySolarSchedule, GeoLocation, Language, SolarPosition } from '../types/helioscope';
 import { destinationPoint } from '../utils/solarMath';
 
 type BaseLayerMode = 'hybrid' | 'satellite' | 'topo';
 type NasaOverlayMode = 'OFF' | 'MODIS_TRUE_COLOR' | 'MODIS_AEROSOL';
 
 interface SatelliteMapViewProps {
+  lang: Language;
   location: GeoLocation;
   solarPosition: SolarPosition;
   schedule: DailySolarSchedule;
@@ -28,6 +29,7 @@ function getRecentNasaGibsDate(): string {
 }
 
 export const SatelliteMapView: React.FC<SatelliteMapViewProps> = ({
+  lang,
   location,
   solarPosition,
   schedule,
@@ -36,6 +38,7 @@ export const SatelliteMapView: React.FC<SatelliteMapViewProps> = ({
   onReferenceHeightChange,
   onMapClickLocation,
 }) => {
+  const isEn = lang === 'en';
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const baseLayersRef = useRef<L.TileLayer[]>([]);
@@ -72,7 +75,16 @@ export const SatelliteMapView: React.FC<SatelliteMapViewProps> = ({
 
     mapRef.current = map;
 
+    const invalidate = () => map.invalidateSize({ animate: false });
+    const rafId = window.requestAnimationFrame(invalidate);
+    const timerId = window.setTimeout(invalidate, 250);
+    const ro = new ResizeObserver(invalidate);
+    ro.observe(mapContainerRef.current);
+
     return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+      ro.disconnect();
       map.remove();
       mapRef.current = null;
       vectorGroupRef.current = null;
@@ -86,7 +98,7 @@ export const SatelliteMapView: React.FC<SatelliteMapViewProps> = ({
     map.setView([location.lat, location.lng], Math.max(map.getZoom(), 14), { animate: true });
   }, [location.lat, location.lng]);
 
-  // Swap open satellite / hybrid / topographic tile layers
+  // Swap open satellite / hybrid / topographic tile layers with automatic OSM fallback
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -94,34 +106,48 @@ export const SatelliteMapView: React.FC<SatelliteMapViewProps> = ({
     baseLayersRef.current.forEach((l) => map.removeLayer(l));
     baseLayersRef.current = [];
 
-    if (baseMode === 'satellite' || baseMode === 'hybrid') {
-      const esriSat = L.tileLayer(
-        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-        {
-          maxZoom: 19,
-          attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
+    let fallbackApplied = false;
+    let errorCount = 0;
+
+    const attachOsmFallback = (primaryLayer: L.TileLayer) => {
+      primaryLayer.on('tileerror', () => {
+        errorCount += 1;
+        if (errorCount >= 4 && !fallbackApplied && mapRef.current) {
+          fallbackApplied = true;
+          const osmFallback = L.tileLayer('/api/tiles/osm/{z}/{x}/{y}', {
+            maxZoom: 19,
+            attribution: '© contributeurs OpenStreetMap',
+          }).addTo(mapRef.current);
+          baseLayersRef.current.push(osmFallback);
         }
-      ).addTo(map);
+      });
+    };
+
+    if (baseMode === 'satellite' || baseMode === 'hybrid') {
+      const esriSat = L.tileLayer('/api/tiles/esri/{z}/{x}/{y}', {
+        maxZoom: 19,
+        attribution: 'Imagerie © Esri, Maxar, Earthstar Geographics',
+      }).addTo(map);
+      attachOsmFallback(esriSat);
       baseLayersRef.current.push(esriSat);
 
       if (baseMode === 'hybrid') {
-        const labels = L.tileLayer(
-          'https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png',
-          {
-            maxZoom: 19,
-            subdomains: 'abcd',
-            attribution: '© OpenStreetMap, CARTO',
-          }
-        ).addTo(map);
+        const labels = L.tileLayer('/api/tiles/carto_labels/{z}/{x}/{y}', {
+          maxZoom: 19,
+          attribution: '© OpenStreetMap, CARTO',
+        }).addTo(map);
         baseLayersRef.current.push(labels);
       }
     } else {
-      const topo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+      const topo = L.tileLayer('/api/tiles/topo/{z}/{x}/{y}', {
         maxZoom: 17,
-        attribution: '© OpenTopoMap, OpenStreetMap contributors',
+        attribution: '© OpenTopoMap, contributeurs OpenStreetMap',
       }).addTo(map);
+      attachOsmFallback(topo);
       baseLayersRef.current.push(topo);
     }
+
+    map.invalidateSize({ animate: false });
   }, [baseMode]);
 
   // Toggle NASA GIBS Earth Observation Satellite Remote Sensing Layer
@@ -300,18 +326,24 @@ export const SatelliteMapView: React.FC<SatelliteMapViewProps> = ({
       {/* Map Controls Ribbon */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
         <div className="flex flex-wrap items-center gap-3 text-xs">
-          <span className="font-semibold text-slate-100">Open Satellite Solar & Qibla Map</span>
+          <span className="font-semibold text-slate-100">
+            {isEn ? 'Solar & Qibla Satellite Map' : 'Carte satellite solaire et Qibla'}
+          </span>
           <span aria-hidden="true" className="text-slate-600">
             ·
           </span>
-          <span className="text-slate-400">Esri World Imagery + NASA GIBS · Click to sample</span>
+          <span className="text-slate-400">
+            {isEn
+              ? 'Esri World Imagery + NASA GIBS · Click map to sample'
+              : 'Esri World Imagery + NASA GIBS · Cliquer pour échantillonner'}
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center border border-slate-800 bg-[#07090E] p-0.5">
             {(
               [
-                { id: 'hybrid', label: 'Hybrid' },
+                { id: 'hybrid', label: isEn ? 'Hybrid' : 'Hybride' },
                 { id: 'satellite', label: 'Satellite' },
                 { id: 'topo', label: 'Topo' },
               ] as Array<{ id: BaseLayerMode; label: string }>
@@ -341,7 +373,7 @@ export const SatelliteMapView: React.FC<SatelliteMapViewProps> = ({
             }`}
           >
             <SunMedium className="h-3.5 w-3.5" />
-            Sun & Shadow
+            {isEn ? 'Sun & Shadow' : 'Soleil & Ombre'}
           </button>
 
           <button
@@ -354,25 +386,31 @@ export const SatelliteMapView: React.FC<SatelliteMapViewProps> = ({
             }`}
           >
             <Compass className="h-3.5 w-3.5" />
-            Qibla Axis
+            {isEn ? 'Qibla Axis' : 'Axe Qibla'}
           </button>
         </div>
       </div>
 
       {/* Leaflet Satellite Canvas */}
-      <div className="relative h-[440px] w-full bg-[#050810] sm:h-[500px]">
-        <div ref={mapContainerRef} className="h-full w-full z-0" />
+      <div className="relative h-[440px] w-full bg-[#0B1220] sm:h-[500px]">
+        <div ref={mapContainerRef} className="absolute inset-0 z-0" />
 
         {/* Legend HUD Overlay */}
         <div className="pointer-events-none absolute bottom-3 left-3 z-[400] border border-slate-800 bg-[#07090E]/90 px-3 py-2 text-[11px] text-slate-300">
           <div className="flex flex-wrap items-center gap-3">
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-block h-0.5 w-3.5 bg-amber-500" />
-              Sun Azimuth
+              {isEn ? 'Solar azimuth' : 'Azimut solaire'}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-block h-0.5 w-3.5 bg-cyan-400" />
-              Shadow ({shadowLengthMeters !== null ? `${shadowLengthMeters.toFixed(1)} m` : 'Night'})
+              {isEn ? 'Shadow' : 'Ombre'} (
+              {shadowLengthMeters !== null
+                ? `${shadowLengthMeters.toFixed(1)} m`
+                : isEn
+                ? 'Night'
+                : 'Nuit'}
+              )
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-block h-0.5 w-3.5 border-b-2 border-dashed border-emerald-400" />
@@ -386,7 +424,7 @@ export const SatelliteMapView: React.FC<SatelliteMapViewProps> = ({
       <div className="grid grid-cols-1 gap-4 border-t border-slate-800 bg-[#090D15] p-4 lg:grid-cols-12 lg:items-center">
         <div className="flex flex-wrap items-center gap-3 lg:col-span-6">
           <label htmlFor="ref-height" className="text-xs text-slate-300 whitespace-nowrap">
-            Structure Height
+            {isEn ? 'Structure height' : 'Hauteur structure'}
           </label>
           <input
             id="ref-height"
@@ -399,22 +437,26 @@ export const SatelliteMapView: React.FC<SatelliteMapViewProps> = ({
             className="helioscope-slider w-28 sm:w-36"
           />
           <span className="font-mono text-xs tabular-nums text-amber-300 whitespace-nowrap">
-            {referenceHeightMeters} m → Shadow{' '}
-            {shadowLengthMeters !== null ? `${shadowLengthMeters.toFixed(1)} m` : 'None'}
+            {referenceHeightMeters} m → {isEn ? 'Shadow' : 'Ombre'}{' '}
+            {shadowLengthMeters !== null
+              ? `${shadowLengthMeters.toFixed(1)} m`
+              : isEn
+              ? 'None'
+              : 'Aucune'}
           </span>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-3 lg:col-span-6 lg:justify-end lg:border-t-0 lg:border-l lg:pl-4 lg:pt-0">
           <span className="inline-flex items-center gap-1.5 text-xs text-slate-400 whitespace-nowrap">
             <Radar className="h-3.5 w-3.5 text-cyan-400" />
-            NASA GIBS Satellite:
+            {isEn ? 'NASA GIBS Satellite:' : 'Satellite NASA GIBS :'}
           </span>
           <div className="flex items-center border border-slate-800 bg-[#07090E] p-0.5">
             {(
               [
-                { id: 'OFF', label: 'Off' },
-                { id: 'MODIS_TRUE_COLOR', label: 'MODIS Cloud/RGB' },
-                { id: 'MODIS_AEROSOL', label: 'Aerosol Depth' },
+                { id: 'OFF', label: isEn ? 'Off' : 'Désactivé' },
+                { id: 'MODIS_TRUE_COLOR', label: isEn ? 'MODIS Clouds/RGB' : 'MODIS Nuages/RVB' },
+                { id: 'MODIS_AEROSOL', label: isEn ? 'Aerosols (AOD)' : 'Aérosols (AOD)' },
               ] as Array<{ id: NasaOverlayMode; label: string }>
             ).map((opt) => (
               <button

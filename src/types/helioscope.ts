@@ -1,4 +1,6 @@
-export type ActiveSection = 'ar' | 'prayer' | 'satellite' | 'ephemeris' | 'environment';
+export type Language = 'fr' | 'en';
+
+export type ActiveSection = 'ar' | 'prayer' | 'logic' | 'satellite' | 'ephemeris' | 'environment';
 
 export interface GeoLocation {
   lat: number;
@@ -19,7 +21,7 @@ export interface SolarPosition {
   trueAltitude: number; // geometric degrees (without refraction)
   azimuth: number; // degrees clockwise from True North (0..360)
   zenith: number; // degrees from vertical (90 - altitude)
-  compassDirection: string; // 16-point cardinal (e.g., SSW)
+  compassDirection: string; // 16-point cardinal (e.g., SSW / SSO)
   declination: number; // degrees
   rightAscension: number; // degrees (0..360)
   hourAngle: number; // degrees (-180..+180)
@@ -32,13 +34,7 @@ export interface SolarPosition {
   clearSkyDhi: number; // Diffuse Horizontal Irradiance (W/m^2)
   shadowRatio: number | null; // meters of shadow per 1m vertical height (null if sun <= 0)
   shadowAzimuth: number; // degrees (opposite of sun azimuth)
-  solarPhase:
-    | 'Daylight'
-    | 'Golden Hour'
-    | 'Civil Twilight'
-    | 'Nautical Twilight'
-    | 'Astronomical Twilight'
-    | 'Night';
+  solarPhase: string;
 }
 
 export interface SunEvent {

@@ -4,6 +4,7 @@ import type {
   AsrJuristicMethod,
   DailyPrayerSchedule,
   HighLatitudeRule,
+  Language,
   PrayerEventTime,
   PrayerMethodConfig,
   PrayerMethodId,
@@ -24,17 +25,84 @@ export const KAABA_LAT = 21.422487;
 export const KAABA_LNG = 39.826206;
 
 export const PRAYER_METHODS: Record<PrayerMethodId, PrayerMethodConfig> = {
+  UOIF: {
+    id: 'UOIF',
+    name: 'Union des Organisations Islamiques de France',
+    shortName: 'UOIF (12° / 12°)',
+    region: 'France & Europe (hautes latitudes)',
+    fajrAngle: 12,
+    ishaAngle: 12,
+  },
   MWL: {
     id: 'MWL',
-    name: 'Muslim World League',
+    name: 'Ligue Islamique Mondiale (MWL)',
     shortName: 'MWL (18° / 17°)',
-    region: 'Europe, Far East, Global Standard',
+    region: 'Standard international, Europe, Afrique',
     fajrAngle: 18,
     ishaAngle: 17,
   },
   ISNA: {
     id: 'ISNA',
-    name: 'Islamic Society of North America',
+    name: 'Islamic Society of North America (ISNA)',
+    shortName: 'ISNA (15° / 15°)',
+    region: 'Amérique du Nord',
+    fajrAngle: 15,
+    ishaAngle: 15,
+  },
+  EGYPT: {
+    id: 'EGYPT',
+    name: 'Autorité Générale Égyptienne de Topographie',
+    shortName: 'Égypte (19,5° / 17,5°)',
+    region: 'Afrique, Moyen-Orient, Levant',
+    fajrAngle: 19.5,
+    ishaAngle: 17.5,
+  },
+  UMM_AL_QURA: {
+    id: 'UMM_AL_QURA',
+    name: 'Université Oumm al-Qoura (La Mecque)',
+    shortName: 'La Mecque (18,5° / +90 min)',
+    region: 'Péninsule arabique',
+    fajrAngle: 18.5,
+    ishaFixedMinutesAfterMaghrib: 90,
+  },
+  KARACHI: {
+    id: 'KARACHI',
+    name: 'Université des Sciences Islamiques de Karachi',
+    shortName: 'Karachi (18° / 18°)',
+    region: 'Asie du Sud',
+    fajrAngle: 18,
+    ishaAngle: 18,
+  },
+  SINGAPORE: {
+    id: 'SINGAPORE',
+    name: 'MUIS Singapour / JAKIM',
+    shortName: 'MUIS (20° / 18°)',
+    region: 'Asie du Sud-Est',
+    fajrAngle: 20,
+    ishaAngle: 18,
+  },
+};
+
+export const PRAYER_METHODS_EN: Record<PrayerMethodId, PrayerMethodConfig> = {
+  UOIF: {
+    id: 'UOIF',
+    name: 'Union of Islamic Organizations of France',
+    shortName: 'UOIF (12° / 12°)',
+    region: 'France & Europe (high latitudes)',
+    fajrAngle: 12,
+    ishaAngle: 12,
+  },
+  MWL: {
+    id: 'MWL',
+    name: 'Muslim World League (MWL)',
+    shortName: 'MWL (18° / 17°)',
+    region: 'Global standard, Europe, Africa',
+    fajrAngle: 18,
+    ishaAngle: 17,
+  },
+  ISNA: {
+    id: 'ISNA',
+    name: 'Islamic Society of North America (ISNA)',
     shortName: 'ISNA (15° / 15°)',
     region: 'North America',
     fajrAngle: 15,
@@ -44,14 +112,14 @@ export const PRAYER_METHODS: Record<PrayerMethodId, PrayerMethodConfig> = {
     id: 'EGYPT',
     name: 'Egyptian General Authority of Survey',
     shortName: 'Egypt (19.5° / 17.5°)',
-    region: 'Africa, Syria, Lebanon, Malaysia',
+    region: 'Africa, Middle East, Levant',
     fajrAngle: 19.5,
     ishaAngle: 17.5,
   },
   UMM_AL_QURA: {
     id: 'UMM_AL_QURA',
-    name: 'Umm al-Qura University, Makkah',
-    shortName: 'Makkah (18.5° / +90m)',
+    name: 'Umm al-Qura University (Makkah)',
+    shortName: 'Makkah (18.5° / +90 min)',
     region: 'Arabian Peninsula',
     fajrAngle: 18.5,
     ishaFixedMinutesAfterMaghrib: 90,
@@ -60,27 +128,23 @@ export const PRAYER_METHODS: Record<PrayerMethodId, PrayerMethodConfig> = {
     id: 'KARACHI',
     name: 'University of Islamic Sciences, Karachi',
     shortName: 'Karachi (18° / 18°)',
-    region: 'South Asia, Pakistan, India, Bangladesh',
+    region: 'South Asia',
     fajrAngle: 18,
     ishaAngle: 18,
   },
-  UOIF: {
-    id: 'UOIF',
-    name: 'Union des Organisations Islamiques de France',
-    shortName: 'UOIF (12° / 12°)',
-    region: 'France & High-Latitude Europe',
-    fajrAngle: 12,
-    ishaAngle: 12,
-  },
   SINGAPORE: {
     id: 'SINGAPORE',
-    name: 'Majlis Ugama Islam Singapura / JAKIM',
+    name: 'MUIS Singapore / JAKIM',
     shortName: 'MUIS (20° / 18°)',
-    region: 'Singapore, Malaysia, Indonesia',
+    region: 'Southeast Asia',
     fajrAngle: 20,
     ishaAngle: 18,
   },
 };
+
+export function getPrayerMethods(lang: Language = 'fr'): Record<PrayerMethodId, PrayerMethodConfig> {
+  return lang === 'en' ? PRAYER_METHODS_EN : PRAYER_METHODS;
+}
 
 /**
  * Computes the great-circle Qibla bearing (clockwise from True North, 0..360°)
@@ -359,9 +423,10 @@ export function computeDailyPrayerSchedule(
   lng: number,
   methodId: PrayerMethodId,
   asrMethod: AsrJuristicMethod,
-  highLatRule: HighLatitudeRule = 'ANGLE_BASED'
+  highLatRule: HighLatitudeRule = 'ANGLE_BASED',
+  lang: Language = 'fr'
 ): DailyPrayerSchedule {
-  const method = PRAYER_METHODS[methodId];
+  const method = getPrayerMethods(lang)[methodId];
   const today = computeRawDailyPrayers(
     dateIso,
     offsetSeconds,
@@ -413,6 +478,7 @@ export function computeDailyPrayerSchedule(
   });
 
   const qibla = computeQibla(lat, lng);
+  const isEn = lang === 'en';
 
   return {
     dateIso,
@@ -433,44 +499,58 @@ export function computeDailyPrayerSchedule(
         'Fajr',
         'الفجر',
         -method.fajrAngle,
-        `True dawn: Sun at -${method.fajrAngle}° below eastern horizon`
+        isEn
+          ? `True Dawn: Sun at -${method.fajrAngle}° below eastern horizon`
+          : `Aube vraie : Soleil à -${method.fajrAngle}° sous l'horizon est`
       ),
       sunrise: makeEvent(
         'sunrise',
-        'Shuruq (Sunrise)',
+        isEn ? 'Sunrise (Shuruq)' : 'Chourouk (Lever)',
         'الشروق',
         -0.833,
-        'Upper solar limb crosses eastern horizon (-0.83°)'
+        isEn
+          ? 'Upper solar limb crosses eastern horizon (-0.83°)'
+          : "Le bord supérieur du Soleil franchit l'horizon est (-0,83°)"
       ),
       dhuhr: makeEvent(
         'dhuhr',
         'Dhuhr',
         'الظهر',
         null,
-        'Solar meridian transit (Zawal) — shadow reaches daily minimum'
+        isEn
+          ? 'Solar meridian transit (Zawal) — shortest shadow of the day'
+          : 'Passage au méridien (Zawal) — ombre minimale du jour'
       ),
       asr: makeEvent(
         'asr',
         'Asr',
         'العصر',
         today.asrAltitudeDeg,
-        `${asrMethod === 'HANAFI' ? '2×' : '1×'} object height + noon shadow (Sun at +${today.asrAltitudeDeg.toFixed(1)}°)`
+        isEn
+          ? `Shadow = ${asrMethod === 'HANAFI' ? '2×' : '1×'} object height + noon shadow (+${today.asrAltitudeDeg.toFixed(1)}°)`
+          : `Ombre = ${asrMethod === 'HANAFI' ? '2×' : '1×'} la hauteur + ombre de midi (+${today.asrAltitudeDeg.toFixed(1)}°)`
       ),
       maghrib: makeEvent(
         'maghrib',
         'Maghrib',
         'المغرب',
         -0.833,
-        'Upper solar limb disappears below western horizon (-0.83°)'
+        isEn
+          ? 'Upper solar limb disappears below western horizon (-0.83°)'
+          : "Le bord supérieur du Soleil passe sous l'horizon ouest (-0,83°)"
       ),
       isha: makeEvent(
         'isha',
-        'Isha',
+        isEn ? 'Isha' : 'Icha',
         'العشاء',
         method.ishaAngle ? -method.ishaAngle : null,
         method.ishaFixedMinutesAfterMaghrib
-          ? `Fixed ${method.ishaFixedMinutesAfterMaghrib} min after Maghrib (Umm al-Qura)`
-          : `Twilight fades: Sun at -${method.ishaAngle}° below western horizon`
+          ? isEn
+            ? `Fixed +${method.ishaFixedMinutesAfterMaghrib} min after Maghrib (Umm al-Qura)`
+            : `Fixé à +${method.ishaFixedMinutesAfterMaghrib} min après le Maghrib (Oumm al-Qoura)`
+          : isEn
+          ? `End of twilight: Sun at -${method.ishaAngle}° below western horizon`
+          : `Fin du crépuscule : Soleil à -${method.ishaAngle}° sous l'horizon ouest`
       ),
     },
   };
@@ -488,7 +568,8 @@ export function computeAnnualPrayerShiftCurve(
   methodId: PrayerMethodId,
   asrMethod: AsrJuristicMethod,
   highLatRule: HighLatitudeRule = 'ANGLE_BASED',
-  stepDays = 5
+  stepDays = 5,
+  lang: Language = 'fr'
 ): { points: AnnualPrayerPoint[]; swings: AnnualPrayerSwingSummary[] } {
   const points: AnnualPrayerPoint[] = [];
 
@@ -524,11 +605,11 @@ export function computeAnnualPrayerShiftCurve(
 
   const prayerDefs: Array<{ key: PrayerName; label: string }> = [
     { key: 'fajr', label: 'Fajr' },
-    { key: 'sunrise', label: 'Sunrise' },
+    { key: 'sunrise', label: lang === 'en' ? 'Sunrise' : 'Chourouk' },
     { key: 'dhuhr', label: 'Dhuhr' },
     { key: 'asr', label: 'Asr' },
     { key: 'maghrib', label: 'Maghrib' },
-    { key: 'isha', label: 'Isha' },
+    { key: 'isha', label: lang === 'en' ? 'Isha' : 'Icha' },
   ];
 
   const swings: AnnualPrayerSwingSummary[] = prayerDefs.map(({ key, label }) => {

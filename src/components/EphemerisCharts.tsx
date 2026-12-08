@@ -3,6 +3,7 @@ import { Download } from 'lucide-react';
 import type {
   DailySolarSchedule,
   GeoLocation,
+  Language,
   SolarPosition,
   TimeZoneInfo,
   TrajectoryPoint,
@@ -10,6 +11,7 @@ import type {
 import { formatDurationMinutes, formatMinutesAsClock } from '../utils/solarMath';
 
 interface EphemerisChartsProps {
+  lang: Language;
   location: GeoLocation;
   dateIso: string;
   localMinutes: number;
@@ -23,6 +25,7 @@ interface EphemerisChartsProps {
 }
 
 export const EphemerisCharts: React.FC<EphemerisChartsProps> = ({
+  lang,
   location,
   dateIso,
   localMinutes,
@@ -34,6 +37,7 @@ export const EphemerisCharts: React.FC<EphemerisChartsProps> = ({
   winterTrajectory,
   onScrubMinutes,
 }) => {
+  const isEn = lang === 'en';
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   // Elevation & Irradiance SVG geometry
@@ -98,13 +102,11 @@ export const EphemerisCharts: React.FC<EphemerisChartsProps> = ({
   };
 
   const exportCsv = () => {
-    const header = [
-      'LocalTime',
-      'Altitude_Deg',
-      'Azimuth_Deg',
-      'ClearSky_GHI_Wm2',
-      'ClearSky_DNI_Wm2',
-    ].join(',');
+    const header = (
+      isEn
+        ? ['LocalTime', 'Altitude_Deg', 'Azimuth_Deg', 'ClearSky_GHI_Wm2', 'ClearSky_DNI_Wm2']
+        : ['HeureLocale', 'Hauteur_Deg', 'Azimut_Deg', 'GHI_CielClair_Wm2', 'DNI_CielClair_Wm2']
+    ).join(',');
     const rows = dailyTrajectory.map((pt) =>
       [
         formatMinutesAsClock(pt.minutesLocal),
@@ -118,28 +120,28 @@ export const EphemerisCharts: React.FC<EphemerisChartsProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `helioscope-ephemeris-${dateIso}.csv`;
+    a.download = `helioscope-${isEn ? 'ephemeris' : 'ephemerides'}-${dateIso}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
   const scheduleRows = [
-    { label: 'Astronomical Dawn (-18°)', ev: schedule.astronomicalDawn },
-    { label: 'Nautical Dawn (-12°)', ev: schedule.nauticalDawn },
-    { label: 'Civil Dawn / Blue Hour (-6°)', ev: schedule.civilDawn },
-    { label: 'Sunrise (-0.83°)', ev: schedule.sunrise, highlight: true },
-    { label: 'Morning Golden Hour Ends (+6°)', ev: schedule.goldenHourEndAm },
+    { label: isEn ? 'Astronomical Dawn (-18°)' : 'Aube astronomique (-18°)', ev: schedule.astronomicalDawn },
+    { label: isEn ? 'Nautical Dawn (-12°)' : 'Aube nautique (-12°)', ev: schedule.nauticalDawn },
+    { label: isEn ? 'Civil Dawn / Blue Hour (-6°)' : 'Aube civile / Heure bleue (-6°)', ev: schedule.civilDawn },
+    { label: isEn ? 'Sunrise (-0.83°)' : 'Lever du soleil (-0,83°)', ev: schedule.sunrise, highlight: true },
+    { label: isEn ? 'Morning Golden Hour End (+6°)' : 'Fin heure dorée matin (+6°)', ev: schedule.goldenHourEndAm },
     {
-      label: 'Solar Noon (Culmination)',
+      label: isEn ? 'Solar Noon (Culmination)' : 'Midi solaire (Culmination)',
       ev: { minutesLocal: schedule.solarNoon.minutesLocal, azimuth: schedule.solarNoon.azimuth },
-      extra: `${schedule.solarNoon.altitude.toFixed(2)}° peak`,
+      extra: `${isEn ? 'peak' : 'pic'} ${schedule.solarNoon.altitude.toFixed(2)}°`,
       highlight: true,
     },
-    { label: 'Evening Golden Hour Starts (+6°)', ev: schedule.goldenHourStartPm },
-    { label: 'Sunset (-0.83°)', ev: schedule.sunset, highlight: true },
-    { label: 'Civil Dusk (-6°)', ev: schedule.civilDusk },
-    { label: 'Nautical Dusk (-12°)', ev: schedule.nauticalDusk },
-    { label: 'Astronomical Dusk (-18°)', ev: schedule.astronomicalDusk },
+    { label: isEn ? 'Evening Golden Hour Start (+6°)' : 'Début heure dorée soir (+6°)', ev: schedule.goldenHourStartPm },
+    { label: isEn ? 'Sunset (-0.83°)' : 'Coucher du soleil (-0,83°)', ev: schedule.sunset, highlight: true },
+    { label: isEn ? 'Civil Dusk (-6°)' : 'Crépuscule civil (-6°)', ev: schedule.civilDusk },
+    { label: isEn ? 'Nautical Dusk (-12°)' : 'Crépuscule nautique (-12°)', ev: schedule.nauticalDusk },
+    { label: isEn ? 'Astronomical Dusk (-18°)' : 'Crépuscule astronomique (-18°)', ev: schedule.astronomicalDusk },
   ];
 
   const livePolarSun =
@@ -154,10 +156,14 @@ export const EphemerisCharts: React.FC<EphemerisChartsProps> = ({
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-semibold text-slate-100">
-                24-Hour Solar Elevation & Clear-Sky Irradiance
+                {isEn
+                  ? '24-Hour Solar Elevation & Clear-Sky Irradiance'
+                  : 'Hauteur solaire et irradiance ciel clair sur 24 heures'}
               </h2>
               <p className="text-xs text-slate-400">
-                Click or scrub along curve to jump to exact time · Solid: Altitude (°) · Dashed: GHI (W/m²)
+                {isEn
+                  ? 'Click curve to jump to exact time · Solid: Elevation (°) · Dashed: GHI (W/m²)'
+                  : 'Cliquez sur la courbe pour fixer l’heure exacte · Trait plein : Hauteur (°) · Pointillés : GHI (W/m²)'}
               </p>
             </div>
             <button
@@ -166,7 +172,7 @@ export const EphemerisCharts: React.FC<EphemerisChartsProps> = ({
               className="inline-flex items-center gap-1.5 border border-slate-700 bg-[#07090E] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 whitespace-nowrap"
             >
               <Download className="h-3.5 w-3.5" />
-              Export CSV
+              {isEn ? 'Export CSV' : 'Exporter CSV'}
             </button>
           </div>
 
@@ -328,9 +334,11 @@ export const EphemerisCharts: React.FC<EphemerisChartsProps> = ({
 
             {hoveredPt && (
               <div className="mt-2 flex flex-wrap items-center gap-4 border-t border-slate-800/80 pt-2 font-mono text-xs tabular-nums text-slate-300">
-                <span>Probe {formatMinutesAsClock(hoveredPt.minutesLocal)}</span>
+                <span>
+                  {isEn ? 'Probe' : 'Sonde'} {formatMinutesAsClock(hoveredPt.minutesLocal)}
+                </span>
                 <span className="text-amber-300">
-                  Alt {hoveredPt.altitude >= 0 ? '+' : ''}
+                  {isEn ? 'Alt' : 'Haut.'} {hoveredPt.altitude >= 0 ? '+' : ''}
                   {hoveredPt.altitude.toFixed(2)}°
                 </span>
                 <span>Az {hoveredPt.azimuth.toFixed(1)}°</span>
@@ -344,9 +352,13 @@ export const EphemerisCharts: React.FC<EphemerisChartsProps> = ({
         {/* Polar Stereographic Sun-Path Dial */}
         <div className="flex flex-col items-center justify-between border border-slate-800 bg-[#0B0F17] p-5 xl:col-span-4">
           <div className="w-full">
-            <h2 className="text-base font-semibold text-slate-100">Polar Sun-Path Dial</h2>
+            <h2 className="text-base font-semibold text-slate-100">
+              {isEn ? 'Polar Sun-Path Dial' : 'Cadran polaire de trajectoire'}
+            </h2>
             <p className="text-xs text-slate-400">
-              Stereographic sky projection · Zenith at center
+              {isEn
+                ? 'Stereographic sky projection · Zenith at center'
+                : 'Projection stéréographique du ciel · Zénith au centre'}
             </p>
           </div>
 
@@ -386,7 +398,7 @@ export const EphemerisCharts: React.FC<EphemerisChartsProps> = ({
               { label: 'N', x: polarCx, y: polarCy - polarR - 8 },
               { label: 'E', x: polarCx + polarR + 12, y: polarCy + 4 },
               { label: 'S', x: polarCx, y: polarCy + polarR + 16 },
-              { label: 'W', x: polarCx - polarR - 12, y: polarCy + 4 },
+              { label: isEn ? 'W' : 'O', x: polarCx - polarR - 12, y: polarCy + 4 },
             ].map((c) => (
               <text
                 key={c.label}
@@ -446,10 +458,12 @@ export const EphemerisCharts: React.FC<EphemerisChartsProps> = ({
           </svg>
 
           <div className="flex w-full items-center justify-between border-t border-slate-800 pt-2.5 font-mono text-[11px] tabular-nums text-slate-400">
-            <span>Day {formatDurationMinutes(schedule.dayLengthMinutes)}</span>
+            <span>
+              {isEn ? 'Day' : 'Jour'} {formatDurationMinutes(schedule.dayLengthMinutes)}
+            </span>
             <span>
               Δ {schedule.dayLengthDeltaSeconds >= 0 ? '+' : ''}
-              {schedule.dayLengthDeltaSeconds}s/day
+              {schedule.dayLengthDeltaSeconds}s/{isEn ? 'day' : 'jour'}
             </span>
           </div>
         </div>
@@ -460,62 +474,80 @@ export const EphemerisCharts: React.FC<EphemerisChartsProps> = ({
         {/* Complete Ephemeris Parameters Table */}
         <div className="border border-slate-800 bg-[#0B0F17] p-5">
           <h3 className="mb-3 text-sm font-semibold text-slate-100">
-            Exact Ephemeris & Orbital Parameters
+            {isEn
+              ? 'Exact Astronomical & Orbital Parameters'
+              : 'Paramètres astronomiques et orbitaux exacts'}
           </h3>
           <div className="divide-y divide-slate-800/70 text-xs">
             {[
               {
-                k: 'Apparent Solar Altitude (Refracted)',
+                k: isEn ? 'Apparent Solar Altitude (Refracted)' : 'Hauteur solaire apparente (réfractée)',
                 v: `${solarPosition.altitude >= 0 ? '+' : ''}${solarPosition.altitude.toFixed(4)}°`,
               },
               {
-                k: 'Geometric Solar Altitude (True)',
+                k: isEn ? 'Geometric Solar Altitude (True)' : 'Hauteur solaire géométrique (vraie)',
                 v: `${solarPosition.trueAltitude >= 0 ? '+' : ''}${solarPosition.trueAltitude.toFixed(4)}°`,
               },
               {
-                k: 'Solar Azimuth (Clockwise from True North)',
+                k: isEn ? 'Solar Azimuth (from True North)' : 'Azimut solaire (depuis le Nord vrai)',
                 v: `${solarPosition.azimuth.toFixed(4)}° (${solarPosition.compassDirection})`,
               },
-              { k: 'Solar Zenith Angle', v: `${solarPosition.zenith.toFixed(4)}°` },
               {
-                k: 'Solar Declination (δ)',
+                k: isEn ? 'Solar Zenith Angle' : 'Angle zénithal solaire',
+                v: `${solarPosition.zenith.toFixed(4)}°`,
+              },
+              {
+                k: isEn ? 'Solar Declination (δ)' : 'Déclinaison solaire (δ)',
                 v: `${solarPosition.declination >= 0 ? '+' : ''}${solarPosition.declination.toFixed(4)}°`,
               },
-              { k: 'Right Ascension (α)', v: `${solarPosition.rightAscension.toFixed(4)}°` },
               {
-                k: 'Local Hour Angle (H)',
+                k: isEn ? 'Right Ascension (α)' : 'Ascension droite (α)',
+                v: `${solarPosition.rightAscension.toFixed(4)}°`,
+              },
+              {
+                k: isEn ? 'Local Hour Angle (H)' : 'Angle horaire local (H)',
                 v: `${solarPosition.hourAngle >= 0 ? '+' : ''}${solarPosition.hourAngle.toFixed(3)}°`,
               },
               {
-                k: 'Equation of Time (EoT)',
+                k: isEn ? 'Equation of Time (EoT)' : 'Équation du temps (ÉdT)',
                 v: `${solarPosition.equationOfTimeMinutes >= 0 ? '+' : ''}${solarPosition.equationOfTimeMinutes.toFixed(
                   2
                 )} min`,
               },
               {
-                k: 'True Solar Time (TST)',
+                k: isEn ? 'True Solar Time (TST)' : 'Temps solaire vrai (TSV)',
                 v: formatMinutesAsClock(solarPosition.trueSolarTimeMinutes, true),
               },
-              { k: 'Julian Ephemeris Day (JD)', v: solarPosition.julianDay.toFixed(5) },
               {
-                k: 'Optical Air Mass (AM)',
-                v: solarPosition.airMass !== null ? solarPosition.airMass.toFixed(3) : 'Below Horizon',
+                k: isEn ? 'Julian Ephemeris Day (JD)' : 'Jour julien des éphémérides (JJ)',
+                v: solarPosition.julianDay.toFixed(5),
               },
               {
-                k: 'Clear-Sky Direct / Global / Diffuse',
+                k: isEn ? 'Optical Air Mass (AM)' : 'Masse d’air optique (AM)',
+                v:
+                  solarPosition.airMass !== null
+                    ? solarPosition.airMass.toFixed(3)
+                    : isEn
+                    ? 'Below horizon'
+                    : 'Sous l’horizon',
+              },
+              {
+                k: isEn ? 'Clear-Sky Direct / Global / Diffuse' : 'Ciel clair Direct / Global / Diffus',
                 v: `${Math.round(solarPosition.clearSkyDni)} / ${Math.round(
                   solarPosition.clearSkyGhi
                 )} / ${Math.round(solarPosition.clearSkyDhi)} W/m²`,
               },
               {
-                k: 'Shadow Length Ratio / Azimuth',
+                k: isEn ? 'Shadow Length Ratio / Azimuth' : 'Ratio de longueur d’ombre / Azimut',
                 v:
                   solarPosition.shadowRatio !== null
                     ? `${solarPosition.shadowRatio.toFixed(2)}× · ${solarPosition.shadowAzimuth.toFixed(1)}°`
-                    : 'No Direct Shadow',
+                    : isEn
+                    ? 'No direct shadow'
+                    : 'Pas d’ombre directe',
               },
               {
-                k: 'Earth Position & Time Zone',
+                k: isEn ? 'Earth Position & Time Zone' : 'Position terrestre et fuseau horaire',
                 v: `${location.lat.toFixed(5)}°, ${location.lng.toFixed(5)}° · ${timeZone.timeZoneId}`,
               },
             ].map((row) => (
@@ -533,7 +565,9 @@ export const EphemerisCharts: React.FC<EphemerisChartsProps> = ({
         <div className="border border-slate-800 bg-[#0B0F17] p-5">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-sm font-semibold text-slate-100">
-              Solar & Twilight Schedule ({dateIso})
+              {isEn
+                ? `Daily Solar & Twilight Schedule (${dateIso})`
+                : `Calendrier solaire et crépuscules (${dateIso})`}
             </h3>
             <span className="font-mono text-xs text-slate-400">{timeZone.timeZoneName}</span>
           </div>
@@ -564,7 +598,13 @@ export const EphemerisCharts: React.FC<EphemerisChartsProps> = ({
                           : 'text-slate-200 hover:text-amber-300 hover:underline'
                         : 'text-slate-600'
                     }`}
-                    title={row.ev.minutesLocal !== null ? 'Jump time to this event' : undefined}
+                    title={
+                      row.ev.minutesLocal !== null
+                        ? isEn
+                          ? 'Jump to this time'
+                          : 'Aller à cet instant'
+                        : undefined
+                    }
                   >
                     {formatMinutesAsClock(row.ev.minutesLocal)}
                   </button>

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Compass, Info } from 'lucide-react';
+import { BookOpen, Compass, Info } from 'lucide-react';
 import type {
   AnnualPrayerPoint,
   AnnualPrayerSwingSummary,
@@ -7,14 +7,16 @@ import type {
   DailyPrayerSchedule,
   GeoLocation,
   HighLatitudeRule,
+  Language,
   PrayerMethodId,
   PrayerName,
   SolarPosition,
 } from '../types/helioscope';
-import { PRAYER_METHODS } from '../utils/prayerMath';
+import { getPrayerMethods } from '../utils/prayerMath';
 import { azimuthToCompass, formatDurationMinutes, formatMinutesAsClock } from '../utils/solarMath';
 
 interface PrayerShiftViewProps {
+  lang: Language;
   location: GeoLocation;
   dateIso: string;
   localMinutes: number;
@@ -30,6 +32,7 @@ interface PrayerShiftViewProps {
   onHighLatRuleChange: (r: HighLatitudeRule) => void;
   onJumpToTime: (minutes: number, targetDateIso?: string) => void;
   onSelectLocation: (loc: GeoLocation) => void;
+  onOpenLogicGuide?: () => void;
 }
 
 const PRAYER_ORDER: PrayerName[] = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'];
@@ -43,27 +46,39 @@ const PRAYER_COLORS: Record<PrayerName, string> = {
   isha: '#A78BFA',
 };
 
-const LATITUDE_EXAMPLES: GeoLocation[] = [
+const LATITUDE_EXAMPLES_FR: GeoLocation[] = [
+  { lat: 1.3521, lng: 103.8198, name: 'Singapour (1,4°N)', elevationMeters: 15 },
+  { lat: 21.4225, lng: 39.8262, name: 'La Mecque (21,4°N)', elevationMeters: 277 },
+  { lat: 30.0444, lng: 31.2357, name: 'Le Caire (30,0°N)', elevationMeters: 23 },
+  { lat: 41.0082, lng: 28.9784, name: 'Istanbul (41,0°N)', elevationMeters: 40 },
+  { lat: 48.8566, lng: 2.3522, name: 'Paris (48,9°N)', elevationMeters: 35 },
+  { lat: 59.9139, lng: 10.7522, name: 'Oslo (59,9°N)', elevationMeters: 23 },
+];
+
+const LATITUDE_EXAMPLES_EN: GeoLocation[] = [
   { lat: 1.3521, lng: 103.8198, name: 'Singapore (1.4°N)', elevationMeters: 15 },
   { lat: 21.4225, lng: 39.8262, name: 'Makkah (21.4°N)', elevationMeters: 277 },
   { lat: 30.0444, lng: 31.2357, name: 'Cairo (30.0°N)', elevationMeters: 23 },
   { lat: 41.0082, lng: 28.9784, name: 'Istanbul (41.0°N)', elevationMeters: 40 },
-  { lat: 51.5074, lng: -0.1278, name: 'London (51.5°N)', elevationMeters: 11 },
+  { lat: 48.8566, lng: 2.3522, name: 'Paris (48.9°N)', elevationMeters: 35 },
   { lat: 59.9139, lng: 10.7522, name: 'Oslo (59.9°N)', elevationMeters: 23 },
 ];
 
-function formatDeltaSeconds(sec: number | null): string {
+function formatDeltaSeconds(sec: number | null, lang: Language): string {
+  const isEn = lang === 'en';
   if (sec === null) return '—';
-  if (Math.abs(sec) < 3) return '0s (turning point)';
+  if (Math.abs(sec) < 3) return isEn ? '0s (turning point)' : '0s (point d’inflexion)';
   const sign = sec > 0 ? '+' : '-';
   const abs = Math.abs(sec);
   const m = Math.floor(abs / 60);
   const s = abs % 60;
-  if (m === 0) return `${sign}${s}s/day`;
-  return `${sign}${m}m ${String(s).padStart(2, '0')}s/day`;
+  const suffix = isEn ? '/day' : '/jour';
+  if (m === 0) return `${sign}${s}s${suffix}`;
+  return `${sign}${m}m ${String(s).padStart(2, '0')}s${suffix}`;
 }
 
 export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
+  lang,
   location,
   dateIso,
   localMinutes,
@@ -79,7 +94,11 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
   onHighLatRuleChange,
   onJumpToTime,
   onSelectLocation,
+  onOpenLogicGuide,
 }) => {
+  const isEn = lang === 'en';
+  const prayerMethods = useMemo(() => getPrayerMethods(lang), [lang]);
+  const latitudeExamples = isEn ? LATITUDE_EXAMPLES_EN : LATITUDE_EXAMPLES_FR;
   const [hoveredDayIdx, setHoveredDayIdx] = useState<number | null>(null);
 
   // Determine next upcoming prayer relative to localMinutes
@@ -160,7 +179,9 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
     .join(' ');
 
   const hoveredAnnualPt = hoveredDayIdx !== null ? annualPoints[hoveredDayIdx] : null;
-  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const MONTHS = isEn
+    ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+    : ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
   const MONTH_DOY = [1, 32, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335];
 
   // Visual gnomon shadow scale for the live Asr geometry diagram
@@ -179,10 +200,14 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-base font-semibold text-slate-100">
-              Islamic Prayer Times & Astronomical Shifting Observatory
+              {isEn
+                ? 'Islamic Prayer Times & Astronomical Shifting Observatory'
+                : 'Observatoire des horaires de prière et de leur dérive astronomique'}
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              Understand how Earth&apos;s 23.44° axial tilt, orbital eccentricity (Equation of Time), and latitude shift all five daily prayers across the year.
+              {isEn
+                ? 'Understand how Earth’s 23.44° axial tilt, orbital eccentricity (Equation of Time), and latitude shift the five daily prayers across the year.'
+                : 'Comprenez comment l’inclinaison axiale de 23,44°, l’excentricité orbitale (équation du temps) et la latitude déplacent les cinq prières quotidiennes au fil de l’année.'}
             </p>
           </div>
 
@@ -191,15 +216,26 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
               <Compass className="h-3.5 w-3.5" />
               <span>
                 Qibla {dailyPrayer.qiblaBearingDeg.toFixed(1)}°{' '}
-                {azimuthToCompass(dailyPrayer.qiblaBearingDeg)}
+                {azimuthToCompass(dailyPrayer.qiblaBearingDeg, lang)}
               </span>
             </div>
             <span aria-hidden="true" className="text-slate-600">
               ·
             </span>
             <span className="text-slate-300">
-              {Math.round(dailyPrayer.qiblaDistanceKm).toLocaleString()} km to Kaaba
+              {Math.round(dailyPrayer.qiblaDistanceKm).toLocaleString(isEn ? 'en-US' : 'fr-FR')}{' '}
+              {isEn ? 'km to Kaaba' : 'km vers la Kaaba'}
             </span>
+            {onOpenLogicGuide && (
+              <button
+                type="button"
+                onClick={onOpenLogicGuide}
+                className="inline-flex items-center gap-1.5 border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 font-sans text-xs font-medium text-amber-200 transition-colors hover:bg-amber-500/20 whitespace-nowrap"
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                {isEn ? 'Prayer Logic Guide' : 'Logique des prières'}
+              </button>
+            )}
           </div>
         </div>
 
@@ -207,7 +243,7 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
         <div className="grid grid-cols-1 gap-3 border-t border-slate-800/80 pt-3 md:grid-cols-3">
           <div>
             <label htmlFor="prayer-method" className="block text-[11px] text-slate-400">
-              Twilight Angle Convention (Fajr / Isha)
+              {isEn ? 'Twilight Convention (Fajr / Isha)' : 'Convention crépusculaire (Fajr / Icha)'}
             </label>
             <select
               id="prayer-method"
@@ -215,7 +251,7 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
               onChange={(e) => onMethodChange(e.target.value as PrayerMethodId)}
               className="mt-1 w-full border border-slate-800 bg-[#07090E] px-2.5 py-1.5 text-xs text-slate-100 focus:border-amber-500/60 focus:outline-none"
             >
-              {Object.values(PRAYER_METHODS).map((m) => (
+              {Object.values(prayerMethods).map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.shortName} — {m.region}
                 </option>
@@ -224,7 +260,9 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
           </div>
 
           <div>
-            <span className="block text-[11px] text-slate-400">Asr Shadow Rule (Madhhab)</span>
+            <span className="block text-[11px] text-slate-400">
+              {isEn ? 'Asr Shadow Rule (Madhhab)' : 'Règle d’ombre pour l’Asr (Madhhab)'}
+            </span>
             <div className="mt-1 grid grid-cols-2 border border-slate-800 bg-[#07090E] p-0.5">
               <button
                 type="button"
@@ -235,7 +273,7 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Standard (1× Shadow)
+                {isEn ? 'Standard (1× Shadow)' : 'Standard (Ombre 1×)'}
               </button>
               <button
                 type="button"
@@ -246,14 +284,14 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Hanafi (2× Shadow)
+                {isEn ? 'Hanafi (2× Shadow)' : 'Hanafi (Ombre 2×)'}
               </button>
             </div>
           </div>
 
           <div>
             <label htmlFor="high-lat-rule" className="block text-[11px] text-slate-400">
-              High-Latitude Summer Rule (&gt;48°)
+              {isEn ? 'Summer High-Latitude Rule (>48°)' : 'Règle hautes latitudes en été (>48°)'}
             </label>
             <select
               id="high-lat-rule"
@@ -261,17 +299,25 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
               onChange={(e) => onHighLatRuleChange(e.target.value as HighLatitudeRule)}
               className="mt-1 w-full border border-slate-800 bg-[#07090E] px-2.5 py-1.5 text-xs text-slate-100 focus:border-amber-500/60 focus:outline-none"
             >
-              <option value="ANGLE_BASED">Angle-Based Fraction (Angle / 60)</option>
-              <option value="ONE_SEVENTH">One-Seventh of Night</option>
-              <option value="MIDDLE_OF_NIGHT">Middle of Night</option>
+              <option value="ANGLE_BASED">
+                {isEn ? 'Angle-Based (Angle / 60)' : 'Méthode angulaire (Angle / 60)'}
+              </option>
+              <option value="ONE_SEVENTH">
+                {isEn ? 'One-Seventh of Night' : 'Un septième de la nuit'}
+              </option>
+              <option value="MIDDLE_OF_NIGHT">
+                {isEn ? 'Middle of the Night' : 'Milieu de la nuit'}
+              </option>
             </select>
           </div>
         </div>
 
         {/* Latitude Shifting Comparison Strip */}
         <div className="flex flex-wrap items-center gap-2 border-t border-slate-800/80 pt-3">
-          <span className="text-[11px] text-slate-400 mr-1">Compare Latitude Shift:</span>
-          {LATITUDE_EXAMPLES.map((city) => {
+          <span className="text-[11px] text-slate-400 mr-1">
+            {isEn ? 'Compare by latitude:' : 'Comparer par latitude :'}
+          </span>
+          {latitudeExamples.map((city) => {
             const active = Math.abs(location.lat - city.lat) < 0.15 && Math.abs(location.lng - city.lng) < 0.15;
             return (
               <button
@@ -324,10 +370,14 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
 
               <div className="mt-2 space-y-1 border-t border-slate-800/80 pt-2">
                 <div className="font-mono text-[11px] tabular-nums text-slate-300">
-                  Next day: {formatDeltaSeconds(ev.deltaTomorrowSeconds)}
+                  {isEn ? 'Tomorrow:' : 'Lendemain :'} {formatDeltaSeconds(ev.deltaTomorrowSeconds, lang)}
                 </div>
                 <div className="text-[11px] leading-snug text-slate-400">
-                  {ev.highLatAdjusted ? 'High-latitude night fraction' : ev.astronomicalBasis}
+                  {ev.highLatAdjusted
+                    ? isEn
+                      ? 'Night fraction (high latitude)'
+                      : 'Fraction nocturne (haute latitude)'
+                    : ev.astronomicalBasis}
                 </div>
               </div>
             </button>
@@ -338,7 +388,9 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
       {/* Next Prayer Countdown & Daylight / Night Split Ribbon */}
       <div className="flex flex-wrap items-center justify-between gap-4 border border-slate-800 bg-[#0B0F17] px-4 py-3 text-xs">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="text-slate-400">Next Event:</span>
+          <span className="text-slate-400">
+            {isEn ? 'Next event:' : 'Prochain événement :'}
+          </span>
           <span className="font-semibold text-amber-300">{nextPrayerInfo.event.label}</span>
           {nextPrayerInfo.minutesUntil !== null && (
             <>
@@ -346,19 +398,29 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
                 ·
               </span>
               <span className="font-mono tabular-nums text-slate-200">
-                in {formatDurationMinutes(nextPrayerInfo.minutesUntil)}
+                {isEn ? 'in' : 'dans'} {formatDurationMinutes(nextPrayerInfo.minutesUntil)}
               </span>
             </>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-4 font-mono tabular-nums text-slate-400">
-          <span>Daylight {formatDurationMinutes(dailyPrayer.daylightDurationMinutes)}</span>
+          <span>
+            {isEn ? 'Day' : 'Jour'} {formatDurationMinutes(dailyPrayer.daylightDurationMinutes)}
+          </span>
           <span aria-hidden="true">·</span>
-          <span>Night {formatDurationMinutes(dailyPrayer.nightDurationMinutes)}</span>
+          <span>
+            {isEn ? 'Night' : 'Nuit'} {formatDurationMinutes(dailyPrayer.nightDurationMinutes)}
+          </span>
           <span aria-hidden="true">·</span>
-          <span>Declination {dailyPrayer.declinationDeg >= 0 ? '+' : ''}{dailyPrayer.declinationDeg.toFixed(2)}°</span>
+          <span>
+            {isEn ? 'Declination' : 'Déclinaison'} {dailyPrayer.declinationDeg >= 0 ? '+' : ''}
+            {dailyPrayer.declinationDeg.toFixed(2)}°
+          </span>
           <span aria-hidden="true">·</span>
-          <span>EoT {dailyPrayer.equationOfTimeMin >= 0 ? '+' : ''}{dailyPrayer.equationOfTimeMin.toFixed(1)}m</span>
+          <span>
+            {isEn ? 'EoT' : 'ÉdT'} {dailyPrayer.equationOfTimeMin >= 0 ? '+' : ''}
+            {dailyPrayer.equationOfTimeMin.toFixed(1)}m
+          </span>
         </div>
       </div>
 
@@ -367,10 +429,14 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold text-slate-100">
-              365-Day Annual Prayer Shifting Curve ({location.name})
+              {isEn
+                ? `365-Day Annual Prayer Shifting Curve (${location.name})`
+                : `Courbe annuelle de dérive des prières sur 365 jours (${location.name})`}
             </h3>
             <p className="text-xs text-slate-400">
-              Pure astronomical clock time (fixed standard offset — DST excluded) · Click any day on the curve to jump the observatory date.
+              {isEn
+                ? 'Pure astronomical time (fixed standard offset — no DST jumps) · Click any day on the curve to jump to that date.'
+                : 'Heure astronomique pure (décalage standard fixe — sans changement d’heure) · Cliquez sur un jour de la courbe pour déplacer la date.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono">
@@ -452,10 +518,10 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
               </g>
             ))}
 
-            {/* Solstice vertical reference lines (Jun 21 = 172, Dec 21 = 355) */}
+            {/* Solstice vertical reference lines */}
             {[
-              { doy: 172, label: 'Jun 21' },
-              { doy: 355, label: 'Dec 21' },
+              { doy: 172, label: isEn ? 'Jun 21' : '21 juin' },
+              { doy: 355, label: isEn ? 'Dec 21' : '21 déc' },
             ].map((s) => (
               <g key={s.label}>
                 <line
@@ -519,7 +585,13 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
         {/* Interactive Hover Readout Strip */}
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/80 pt-2.5 font-mono text-xs tabular-nums">
           <span className="text-slate-400">
-            {hoveredAnnualPt ? `Inspecting ${hoveredAnnualPt.dateIso}` : `Selected ${dateIso}`}
+            {hoveredAnnualPt
+              ? isEn
+                ? `Preview ${hoveredAnnualPt.dateIso}`
+                : `Aperçu du ${hoveredAnnualPt.dateIso}`
+              : isEn
+              ? `Selected date: ${dateIso}`
+              : `Date sélectionnée : ${dateIso}`}
           </span>
           <div className="flex flex-wrap items-center gap-4">
             {PRAYER_ORDER.map((key) => {
@@ -542,10 +614,14 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
         <section className="border border-slate-800 bg-[#0B0F17] p-5 space-y-4">
           <div>
             <h3 className="text-sm font-semibold text-slate-100">
-              Why Prayer Times Shift: Tilt vs. Equation of Time
+              {isEn
+                ? 'Why Prayer Times Shift: Axial Tilt vs Equation of Time'
+                : 'Pourquoi les horaires dérivent : Inclinaison vs Équation du temps'}
             </h3>
             <p className="mt-0.5 text-xs text-slate-400">
-              Two separate orbital mechanics combine to produce every daily shift.
+              {isEn
+                ? 'Two distinct orbital mechanics combine to produce the daily prayer-time shift.'
+                : 'Deux phénomènes orbitaux distincts se combinent pour produire le décalage quotidien.'}
             </p>
           </div>
 
@@ -620,10 +696,10 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
             {/* Quarter labels */}
             {[
               { doy: 1, label: 'Jan' },
-              { doy: 91, label: 'Apr' },
-              { doy: 182, label: 'Jul' },
+              { doy: 91, label: isEn ? 'Apr' : 'Avr' },
+              { doy: 182, label: isEn ? 'Jul' : 'Juil' },
               { doy: 274, label: 'Oct' },
-              { doy: 365, label: 'Dec' },
+              { doy: 365, label: isEn ? 'Dec' : 'Déc' },
             ].map((q) => (
               <text
                 key={q.label}
@@ -641,12 +717,24 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
 
           <div className="space-y-2.5 border-t border-slate-800/80 pt-3 text-xs leading-relaxed text-slate-300">
             <p>
-              <span className="font-semibold text-amber-300">1. Axial Tilt (23.44° Declination, solid):</span>{' '}
-              Controls day length and stretches or compresses the gap between Fajr, Sunrise, Asr, Maghrib, and Isha. The farther from the equator ({Math.abs(location.lat).toFixed(1)}° here), the wider this seasonal swing becomes.
+              <span className="font-semibold text-amber-300">
+                {isEn
+                  ? '1. Axial Tilt (Declination ±23.44°, solid line):'
+                  : '1. Inclinaison axiale (Déclinaison ±23,44°, trait plein) :'}
+              </span>{' '}
+              {isEn
+                ? `Drives daylight length and stretches or compresses the span between Fajr, Sunrise, Asr, Maghrib, and Isha. The further from the equator (${Math.abs(location.lat).toFixed(1)}° here), the larger the seasonal swing.`
+                : `Détermine la durée du jour et étire ou resserre l’écart entre Fajr, Chourouk, Asr, Maghrib et Icha. Plus on s’éloigne de l’équateur (${Math.abs(location.lat).toFixed(1)}° ici), plus l’amplitude saisonnière s’accentue.`}
             </p>
             <p>
-              <span className="font-semibold text-cyan-300">2. Equation of Time (dashed):</span>{' '}
-              Because Earth&apos;s orbit is elliptical and tilted, true Solar Noon (Dhuhr) drifts by ~31 minutes over the year (−14.2m in Feb to +16.4m in Nov). This is why the earliest sunset happens in early December while the latest sunrise occurs in early January — not on the solstice!
+              <span className="font-semibold text-cyan-300">
+                {isEn
+                  ? '2. Equation of Time (dashed line):'
+                  : '2. Équation du temps (trait pointillé) :'}
+              </span>{' '}
+              {isEn
+                ? 'Earth’s elliptical, tilted orbit shifts true solar noon (Dhuhr) by ~31 minutes over the year (−14.2 min in February to +16.4 min in November). That is why the earliest sunset occurs in early December and the latest sunrise in early January — not on the solstice!'
+                : 'L’orbite elliptique et inclinée de la Terre fait dériver le midi solaire vrai (Dhuhr) d’environ 31 minutes sur l’année (−14,2 min en février à +16,4 min en novembre). C’est pourquoi le coucher le plus tôt survient début décembre et le lever le plus tardif début janvier — et non au solstice !'}
             </p>
           </div>
         </section>
@@ -655,10 +743,14 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
         <section className="border border-slate-800 bg-[#0B0F17] p-5 space-y-4">
           <div>
             <h3 className="text-sm font-semibold text-slate-100">
-              Dhuhr & Asr Shadow Geometry (1m Vertical Gnomon)
+              {isEn
+                ? 'Dhuhr & Asr Shadow Geometry (1 m Vertical Gnomon)'
+                : 'Géométrie d’ombre de Dhuhr & Asr (Gnomon vertical de 1 m)'}
             </h3>
             <p className="mt-0.5 text-xs text-slate-400">
-              Asr begins when an object&apos;s shadow equals its noon shadow plus 1× (Standard) or 2× (Hanafi) its height.
+              {isEn
+                ? 'Asr begins when an object’s shadow equals its noon shadow plus 1× (Standard) or 2× (Hanafi) its own height.'
+                : 'L’Asr commence lorsque l’ombre d’un objet atteint son ombre de midi plus 1× (Standard) ou 2× (Hanafi) sa hauteur.'}
             </p>
           </div>
 
@@ -669,7 +761,7 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
             {/* Vertical 1m Gnomon pole */}
             <line x1="56" y1={88 - gnomonHeightPx} x2="56" y2="88" stroke="#F8FAFC" strokeWidth="3" />
             <text x="48" y="64" textAnchor="end" fill="#94A3B8" fontSize="10" fontFamily="JetBrains Mono, monospace">
-              1m
+              1 m
             </text>
 
             {/* Solar Noon minimum shadow */}
@@ -683,7 +775,7 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
               fontSize="9"
               fontFamily="JetBrains Mono, monospace"
             >
-              Noon {dailyPrayer.noonShadowRatio.toFixed(2)}m
+              {isEn ? 'Noon' : 'Midi'} {dailyPrayer.noonShadowRatio.toFixed(2)}m
             </text>
 
             {/* Asr Standard (1x + noon) */}
@@ -751,7 +843,7 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
                   fontSize="10"
                   fontFamily="JetBrains Mono, monospace"
                 >
-                  Live Shadow: {solarPosition.shadowRatio?.toFixed(2)}m
+                  {isEn ? 'Live shadow:' : 'Ombre en direct :'} {solarPosition.shadowRatio?.toFixed(2)}m
                 </text>
               </g>
             )}
@@ -761,16 +853,20 @@ export const PrayerShiftView: React.FC<PrayerShiftViewProps> = ({
           <div>
             <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-slate-300">
               <Info className="h-3.5 w-3.5 text-slate-400" />
-              Annual Earliest vs. Latest Shift at {location.lat.toFixed(1)}° Latitude
+              {isEn
+                ? `Annual Swing (Earliest vs Latest) at ${location.lat.toFixed(1)}° Latitude`
+                : `Amplitude annuelle (plus tôt vs plus tard) à ${location.lat.toFixed(1)}° de latitude`}
             </div>
             <div className="overflow-x-auto border border-slate-800">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-800 bg-[#07090E] text-[11px] text-slate-400">
                   <tr>
-                    <th className="px-2.5 py-1.5 font-medium">Prayer</th>
-                    <th className="px-2.5 py-1.5 font-medium">Earliest</th>
-                    <th className="px-2.5 py-1.5 font-medium">Latest</th>
-                    <th className="px-2.5 py-1.5 font-medium text-right">Annual Swing</th>
+                    <th className="px-2.5 py-1.5 font-medium">{isEn ? 'Prayer' : 'Prière'}</th>
+                    <th className="px-2.5 py-1.5 font-medium">{isEn ? 'Earliest' : 'Plus tôt'}</th>
+                    <th className="px-2.5 py-1.5 font-medium">{isEn ? 'Latest' : 'Plus tard'}</th>
+                    <th className="px-2.5 py-1.5 font-medium text-right">
+                      {isEn ? 'Annual Swing' : 'Amplitude annuelle'}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/70 font-mono tabular-nums text-slate-200">

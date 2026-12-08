@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { describeWmoWeatherCode } from '../services/remoteSensingApi';
+import { describeWmoWeatherCode, MONTH_LABELS_BY_LANG } from '../services/remoteSensingApi';
 import type {
   DailySolarSchedule,
+  Language,
   NasaPowerSolarData,
   OpenMeteoAirQualityData,
   OpenMeteoEnvironmentData,
@@ -11,6 +12,7 @@ import type {
 import { azimuthToCompass } from '../utils/solarMath';
 
 interface RemoteSensingPanelProps {
+  lang: Language;
   nasaSolar: NasaPowerSolarData | null;
   nasaStatus: 'idle' | 'loading' | 'ok' | 'error';
   nasaMessage?: string;
@@ -27,15 +29,25 @@ interface RemoteSensingPanelProps {
   onRefresh: () => void;
 }
 
-function classifyUsAqi(aqi?: number): { label: string; tone: string; symbol: string } {
-  if (aqi === undefined) return { label: 'Unavailable', tone: 'text-slate-400', symbol: '—' };
-  if (aqi <= 50) return { label: 'Good Air Quality', tone: 'text-emerald-400', symbol: '●' };
-  if (aqi <= 100) return { label: 'Moderate', tone: 'text-amber-400', symbol: '▲' };
-  if (aqi <= 150) return { label: 'Sensitive Groups', tone: 'text-orange-400', symbol: '▲' };
-  return { label: 'Unhealthy', tone: 'text-rose-400', symbol: '✖' };
+function classifyUsAqi(aqi: number | undefined, lang: Language): { label: string; tone: string; symbol: string } {
+  const isEn = lang === 'en';
+  if (aqi === undefined) {
+    return { label: isEn ? 'Unavailable' : 'Indisponible', tone: 'text-slate-400', symbol: '—' };
+  }
+  if (aqi <= 50) {
+    return { label: isEn ? 'Good Air Quality' : 'Bonne qualité', tone: 'text-emerald-400', symbol: '●' };
+  }
+  if (aqi <= 100) {
+    return { label: isEn ? 'Moderate' : 'Modérée', tone: 'text-amber-400', symbol: '▲' };
+  }
+  if (aqi <= 150) {
+    return { label: isEn ? 'Sensitive Groups' : 'Groupes sensibles', tone: 'text-orange-400', symbol: '▲' };
+  }
+  return { label: isEn ? 'Unhealthy' : 'Malsaine', tone: 'text-rose-400', symbol: '✖' };
 }
 
 export const RemoteSensingPanel: React.FC<RemoteSensingPanelProps> = ({
+  lang,
   nasaSolar,
   nasaStatus,
   nasaMessage,
@@ -51,18 +63,27 @@ export const RemoteSensingPanel: React.FC<RemoteSensingPanelProps> = ({
   mode,
   onRefresh,
 }) => {
+  const isEn = lang === 'en';
+  const locale = isEn ? 'en-US' : 'fr-FR';
+
   // Interactive PV array sizing simulator (kW DC)
   const [arraySizeKw, setArraySizeKw] = useState<number>(6.0);
   const [performanceRatio, setPerformanceRatio] = useState<number>(0.8);
 
   if (mode === 'solar') {
-    // NASA POWER annual mean or fallback to daily clear-sky estimate
     const avgKwhM2Day = nasaSolar?.annualAllSkyKwhM2Day ?? schedule.dailyClearSkyInsolationKwhM2 * 0.72;
     const annualSunHoursEquiv = avgKwhM2Day * 365;
     const annualPvYieldKwh = arraySizeKw * annualSunHoursEquiv * performanceRatio;
-    const annualCo2OffsetTons = (annualPvYieldKwh * 0.42) / 1000; // Global avg grid factor ~0.42 kg CO2/kWh
+    const annualCo2OffsetTons = (annualPvYieldKwh * 0.42) / 1000;
     const optimalFixedTiltDeg = Math.min(60, Math.max(5, Math.round(Math.abs(latitude) * 0.87)));
-    const optimalAzimuth = latitude >= 0 ? '180° (True South)' : '0° (True North)';
+    const optimalAzimuth =
+      latitude >= 0
+        ? isEn
+          ? '180° (True South)'
+          : '180° (Plein Sud)'
+        : isEn
+        ? '0° (True North)'
+        : '0° (Plein Nord)';
 
     const maxMonthlyVal = nasaSolar
       ? Math.max(...nasaSolar.monthly.map((m) => Math.max(m.clearSkyKwhM2Day, m.allSkyKwhM2Day)), 1)
@@ -73,14 +94,22 @@ export const RemoteSensingPanel: React.FC<RemoteSensingPanelProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
           <div>
             <h2 className="text-base font-semibold text-slate-100">
-              NASA POWER Satellite Solar Potential Analysis
+              {isEn
+                ? 'NASA POWER Satellite Solar Potential Analysis'
+                : 'Analyse du potentiel solaire satellitaire NASA POWER'}
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
               {nasaSolar
-                ? `CERES / MERRA-2 30-Year Satellite Radiometry · Clearness Index Kt ${(
-                    nasaSolar.annualClearnessIndex * 100
-                  ).toFixed(0)}% · Optimal Tilt ${optimalFixedTiltDeg}° facing ${optimalAzimuth}`
-                : 'Global satellite insolation & photovoltaic yield model'}
+                ? isEn
+                  ? `30-year CERES / MERRA-2 satellite radiometry · Clearness index Kt ${(
+                      nasaSolar.annualClearnessIndex * 100
+                    ).toFixed(0)}% · Optimal tilt ${optimalFixedTiltDeg}° facing ${optimalAzimuth}`
+                  : `Radiométrie satellite CERES / MERRA-2 sur 30 ans · Indice de clarté Kt ${(
+                      nasaSolar.annualClearnessIndex * 100
+                    ).toFixed(0)} % · Inclinaison optimale ${optimalFixedTiltDeg}° face ${optimalAzimuth}`
+                : isEn
+                ? 'Global satellite insolation & photovoltaic yield model'
+                : 'Modèle mondial d’ensoleillement satellitaire et de rendement photovoltaïque'}
             </p>
           </div>
           <button
@@ -89,7 +118,7 @@ export const RemoteSensingPanel: React.FC<RemoteSensingPanelProps> = ({
             className="inline-flex items-center gap-1.5 border border-slate-700 bg-[#07090E] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 whitespace-nowrap"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${nasaStatus === 'loading' ? 'animate-spin' : ''}`} />
-            Refresh Scan
+            {isEn ? 'Refresh' : 'Actualiser'}
           </button>
         </div>
 
@@ -112,46 +141,67 @@ export const RemoteSensingPanel: React.FC<RemoteSensingPanelProps> = ({
             {/* Primary Solar Potential KPI Strip */}
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
               <div className="border border-slate-800 bg-[#07090E] p-4">
-                <div className="text-xs text-slate-400">Mean Daily Solar Flux</div>
+                <div className="text-xs text-slate-400">
+                  {isEn ? 'Mean Daily Solar Flux' : 'Flux solaire quotidien moyen'}
+                </div>
                 <div className="mt-2 font-mono text-2xl font-semibold tabular-nums text-amber-300">
                   {avgKwhM2Day.toFixed(2)}
-                  <span className="ml-1.5 text-xs font-normal text-slate-400">kWh/m²/d</span>
+                  <span className="ml-1.5 text-xs font-normal text-slate-400">
+                    {isEn ? 'kWh/m²/d' : 'kWh/m²/j'}
+                  </span>
                 </div>
                 <div className="mt-1 font-mono text-[11px] tabular-nums text-slate-500">
-                  Clear-sky: {(nasaSolar?.annualClearSkyKwhM2Day ?? schedule.dailyClearSkyInsolationKwhM2).toFixed(2)} kWh/m²/d
+                  {isEn ? 'Clear sky:' : 'Ciel clair :'}{' '}
+                  {(nasaSolar?.annualClearSkyKwhM2Day ?? schedule.dailyClearSkyInsolationKwhM2).toFixed(2)}{' '}
+                  {isEn ? 'kWh/m²/d' : 'kWh/m²/j'}
                 </div>
               </div>
 
               <div className="border border-slate-800 bg-[#07090E] p-4">
-                <div className="text-xs text-slate-400">Peak Sun Hours / Year</div>
+                <div className="text-xs text-slate-400">
+                  {isEn ? 'Peak Sun Hours / Year' : 'Heures crêtes / an'}
+                </div>
                 <div className="mt-2 font-mono text-2xl font-semibold tabular-nums text-slate-100">
-                  {Math.round(annualSunHoursEquiv).toLocaleString()}
-                  <span className="ml-1.5 text-xs font-normal text-slate-400">hrs/yr</span>
+                  {Math.round(annualSunHoursEquiv).toLocaleString(locale)}
+                  <span className="ml-1.5 text-xs font-normal text-slate-400">
+                    {isEn ? 'h/yr' : 'h/an'}
+                  </span>
                 </div>
                 <div className="mt-1 font-mono text-[11px] tabular-nums text-slate-500">
-                  Optimal tilt: {optimalFixedTiltDeg}° {latitude >= 0 ? 'South' : 'North'}
+                  {isEn ? 'Opt. tilt:' : 'Inclinaison opt. :'} {optimalFixedTiltDeg}°{' '}
+                  {latitude >= 0 ? (isEn ? 'South' : 'Sud') : isEn ? 'North' : 'Nord'}
                 </div>
               </div>
 
               <div className="border border-slate-800 bg-[#07090E] p-4">
-                <div className="text-xs text-slate-400">Estimated Annual Yield</div>
+                <div className="text-xs text-slate-400">
+                  {isEn ? 'Estimated Annual Yield' : 'Production annuelle estimée'}
+                </div>
                 <div className="mt-2 font-mono text-2xl font-semibold tabular-nums text-cyan-300">
-                  {Math.round(annualPvYieldKwh).toLocaleString()}
-                  <span className="ml-1.5 text-xs font-normal text-slate-400">kWh/yr</span>
+                  {Math.round(annualPvYieldKwh).toLocaleString(locale)}
+                  <span className="ml-1.5 text-xs font-normal text-slate-400">
+                    {isEn ? 'kWh/yr' : 'kWh/an'}
+                  </span>
                 </div>
                 <div className="mt-1 font-mono text-[11px] tabular-nums text-slate-500">
-                  {Math.round(annualPvYieldKwh / 12).toLocaleString()} kWh/mo ({arraySizeKw.toFixed(1)} kW DC)
+                  {Math.round(annualPvYieldKwh / 12).toLocaleString(locale)}{' '}
+                  {isEn ? 'kWh/mo' : 'kWh/mois'} ({arraySizeKw.toFixed(1)} {isEn ? 'kWp' : 'kWc'})
                 </div>
               </div>
 
               <div className="border border-slate-800 bg-[#07090E] p-4">
-                <div className="text-xs text-slate-400">Annual CO₂ Offset</div>
+                <div className="text-xs text-slate-400">
+                  {isEn ? 'CO₂ Offset / Year' : 'CO₂ évité / an'}
+                </div>
                 <div className="mt-2 font-mono text-2xl font-semibold tabular-nums text-emerald-400">
                   {annualCo2OffsetTons.toFixed(2)}
-                  <span className="ml-1.5 text-xs font-normal text-slate-400">t CO₂/yr</span>
+                  <span className="ml-1.5 text-xs font-normal text-slate-400">
+                    {isEn ? 't CO₂/yr' : 't CO₂/an'}
+                  </span>
                 </div>
                 <div className="mt-1 font-mono text-[11px] tabular-nums text-slate-500">
-                  PR {(performanceRatio * 100).toFixed(0)}% · ~{Math.round(arraySizeKw / 0.4)} × 400W panels
+                  PR {(performanceRatio * 100).toFixed(0)}% · ~{Math.round(arraySizeKw / 0.4)}{' '}
+                  {isEn ? '× 400W panels' : 'panneaux de 400 W'}
                 </div>
               </div>
             </div>
@@ -161,10 +211,10 @@ export const RemoteSensingPanel: React.FC<RemoteSensingPanelProps> = ({
               <div>
                 <div className="flex items-center justify-between text-xs">
                   <label htmlFor="pv-size-slider" className="text-slate-300">
-                    Photovoltaic Array Capacity
+                    {isEn ? 'Photovoltaic array capacity' : 'Puissance de l’installation photovoltaïque'}
                   </label>
                   <span className="font-mono tabular-nums text-amber-300">
-                    {arraySizeKw.toFixed(1)} kW DC (~{Math.round(arraySizeKw * 5.2)} m²)
+                    {arraySizeKw.toFixed(1)} {isEn ? 'kWp' : 'kWc'} (~{Math.round(arraySizeKw * 5.2)} m²)
                   </span>
                 </div>
                 <input
@@ -182,10 +232,10 @@ export const RemoteSensingPanel: React.FC<RemoteSensingPanelProps> = ({
               <div>
                 <div className="flex items-center justify-between text-xs">
                   <label htmlFor="pr-slider" className="text-slate-300">
-                    System Performance Ratio (Inverter + Thermal)
+                    {isEn ? 'Performance ratio (Inverter + Thermal)' : 'Ratio de performance (Onduleur + Thermique)'}
                   </label>
                   <span className="font-mono tabular-nums text-cyan-300">
-                    {(performanceRatio * 100).toFixed(0)}%
+                    {(performanceRatio * 100).toFixed(0)} %
                   </span>
                 </div>
                 <input
@@ -206,22 +256,25 @@ export const RemoteSensingPanel: React.FC<RemoteSensingPanelProps> = ({
               <div>
                 <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-semibold text-slate-200">
-                    Monthly Satellite Insolation Climatology (kWh/m²/day)
+                    {isEn
+                      ? 'Monthly Satellite Solar Climatology (kWh/m²/day)'
+                      : 'Climatologie mensuelle d’ensoleillement par satellite (kWh/m²/jour)'}
                   </span>
                   <div className="flex items-center gap-4 font-mono text-[11px] text-slate-400">
                     <span className="inline-flex items-center gap-1.5">
                       <span className="inline-block h-2.5 w-2.5 bg-amber-500" />
-                      All-Sky (Cloud-Adjusted)
+                      {isEn ? 'All-sky (clouds included)' : 'Ciel réel (nuages inclus)'}
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                       <span className="inline-block h-2.5 w-2.5 border border-cyan-400 bg-cyan-500/20" />
-                      Clear-Sky Ceiling
+                      {isEn ? 'Clear-sky ceiling' : 'Plafond ciel clair'}
                     </span>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-6 gap-2 border border-slate-800 bg-[#07090E] p-4 sm:grid-cols-12">
-                  {nasaSolar.monthly.map((m) => {
+                  {nasaSolar.monthly.map((m, idx) => {
+                    const monthLabel = MONTH_LABELS_BY_LANG[lang][idx] ?? m.month;
                     const clearPct = Math.round((m.clearSkyKwhM2Day / maxMonthlyVal) * 100);
                     const allPct = Math.round((m.allSkyKwhM2Day / maxMonthlyVal) * 100);
                     return (
@@ -230,17 +283,17 @@ export const RemoteSensingPanel: React.FC<RemoteSensingPanelProps> = ({
                           <div
                             className="absolute bottom-0 w-4/5 border border-cyan-400/50 bg-cyan-500/15"
                             style={{ height: `${clearPct}%` }}
-                            title={`${m.month} Clear-Sky: ${m.clearSkyKwhM2Day.toFixed(2)} kWh/m²/day`}
+                            title={`${monthLabel} ${isEn ? 'Clear sky:' : 'Ciel clair :'} ${m.clearSkyKwhM2Day.toFixed(2)} kWh/m²`}
                           />
                           <div
                             className="relative z-10 w-3/5 bg-amber-500/90"
                             style={{ height: `${allPct}%` }}
-                            title={`${m.month} All-Sky: ${m.allSkyKwhM2Day.toFixed(2)} kWh/m²/day (Kt ${(
+                            title={`${monthLabel} ${isEn ? 'All sky:' : 'Ciel réel :'} ${m.allSkyKwhM2Day.toFixed(2)} kWh/m² (Kt ${(
                               m.clearnessIndex * 100
                             ).toFixed(0)}%)`}
                           />
                         </div>
-                        <span className="mt-1.5 font-mono text-[10px] text-slate-400">{m.month}</span>
+                        <span className="mt-1.5 font-mono text-[10px] text-slate-400">{monthLabel}</span>
                         <span className="font-mono text-[10px] tabular-nums text-amber-300">
                           {m.allSkyKwhM2Day.toFixed(1)}
                         </span>
@@ -259,7 +312,7 @@ export const RemoteSensingPanel: React.FC<RemoteSensingPanelProps> = ({
   // ENVIRONMENT MONITORING MODE (Open-Meteo Satellite Radiation + Weather + Air Quality / AOD)
   const curr = envData?.current;
   const aq = aqData?.current;
-  const aqiMeta = classifyUsAqi(aq?.us_aqi);
+  const aqiMeta = classifyUsAqi(aq?.us_aqi, lang);
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -268,12 +321,18 @@ export const RemoteSensingPanel: React.FC<RemoteSensingPanelProps> = ({
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <div>
             <h2 className="text-base font-semibold text-slate-100">
-              Real-Time Satellite Radiometry & Weather
+              {isEn
+                ? 'Real-Time Satellite Radiometry & Weather'
+                : 'Radiométrie satellitaire et météo en temps réel'}
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
               {curr
-                ? `${describeWmoWeatherCode(curr.weather_code)} · Cloud Cover ${curr.cloud_cover}% · Open-Meteo`
-                : 'Live shortwave, direct, and diffuse solar flux'}
+                ? `${describeWmoWeatherCode(curr.weather_code, lang)} · ${
+                    isEn ? 'Cloud cover' : 'Nébulosité'
+                  } ${curr.cloud_cover}% · Open-Meteo`
+                : isEn
+                ? 'Live global, direct, and diffuse solar irradiance'
+                : 'Flux solaire global, direct et diffus en direct'}
             </p>
           </div>
           <button
@@ -282,7 +341,7 @@ export const RemoteSensingPanel: React.FC<RemoteSensingPanelProps> = ({
             className="inline-flex items-center gap-1.5 border border-slate-700 bg-[#07090E] px-2.5 py-1 text-xs font-medium text-slate-200 hover:border-slate-600 whitespace-nowrap"
           >
             <RefreshCw className={`h-3 w-3 ${envStatus === 'loading' ? 'animate-spin' : ''}`} />
-            Sync
+            {isEn ? 'Sync' : 'Synchro'}
           </button>
         </div>
 
@@ -297,7 +356,9 @@ export const RemoteSensingPanel: React.FC<RemoteSensingPanelProps> = ({
         {envStatus === 'ok' && curr ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div className="border border-slate-800 bg-[#07090E] p-3">
-              <div className="text-[11px] text-slate-400">Live Shortwave GHI</div>
+              <div className="text-[11px] text-slate-400">
+                {isEn ? 'Global Irradiance (GHI)' : 'Irradiance globale (GHI)'}
+              </div>
               <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-amber-300">
                 {Math.round(curr.shortwave_radiation)}
                 <span className="ml-1 text-xs font-normal text-slate-400">W/m²</span>
@@ -308,65 +369,83 @@ export const RemoteSensingPanel: React.FC<RemoteSensingPanelProps> = ({
             </div>
 
             <div className="border border-slate-800 bg-[#07090E] p-3">
-              <div className="text-[11px] text-slate-400">Direct / Diffuse Split</div>
+              <div className="text-[11px] text-slate-400">
+                {isEn ? 'Direct / Diffuse' : 'Direct / Diffus'}
+              </div>
               <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-cyan-300">
                 {Math.round(curr.direct_radiation)}
                 <span className="mx-1 text-xs text-slate-500">/</span>
                 {Math.round(curr.diffuse_radiation)}
               </div>
               <div className="mt-0.5 font-mono text-[11px] tabular-nums text-slate-500">
-                W/m² · Clouds {curr.cloud_cover}%
+                W/m² · {isEn ? 'Clouds' : 'Nuages'} {curr.cloud_cover}%
               </div>
             </div>
 
             <div className="border border-slate-800 bg-[#07090E] p-3">
-              <div className="text-[11px] text-slate-400">Air Temperature</div>
+              <div className="text-[11px] text-slate-400">
+                {isEn ? 'Air Temperature' : 'Température de l’air'}
+              </div>
               <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-slate-100">
                 {curr.temperature_2m.toFixed(1)}
                 <span className="ml-1 text-xs font-normal text-slate-400">°C</span>
               </div>
               <div className="mt-0.5 font-mono text-[11px] tabular-nums text-slate-500">
-                Dew {curr.dew_point_2m.toFixed(1)}°C
+                {isEn ? 'Dew point' : 'Rosée'} {curr.dew_point_2m.toFixed(1)}°C
               </div>
             </div>
 
             <div className="border border-slate-800 bg-[#07090E] p-3">
-              <div className="text-[11px] text-slate-400">Relative Humidity</div>
+              <div className="text-[11px] text-slate-400">
+                {isEn ? 'Relative Humidity' : 'Humidité relative'}
+              </div>
               <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-slate-100">
                 {curr.relative_humidity_2m}
                 <span className="ml-1 text-xs font-normal text-slate-400">%</span>
               </div>
               <div className="mt-0.5 font-mono text-[11px] tabular-nums text-slate-500">
-                Feels {curr.apparent_temperature.toFixed(1)}°C
+                {isEn ? 'Feels like' : 'Ressenti'} {curr.apparent_temperature.toFixed(1)}°C
               </div>
             </div>
 
             <div className="border border-slate-800 bg-[#07090E] p-3">
-              <div className="text-[11px] text-slate-400">Wind Vector</div>
+              <div className="text-[11px] text-slate-400">
+                {isEn ? 'Wind Vector' : 'Vecteur vent'}
+              </div>
               <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-slate-100">
                 {curr.wind_speed_10m.toFixed(1)}
                 <span className="ml-1 text-xs font-normal text-slate-400">km/h</span>
               </div>
               <div className="mt-0.5 font-mono text-[11px] tabular-nums text-slate-500">
-                {Math.round(curr.wind_direction_10m)}° {azimuthToCompass(curr.wind_direction_10m)}
+                {Math.round(curr.wind_direction_10m)}° {azimuthToCompass(curr.wind_direction_10m, lang)}
               </div>
             </div>
 
             <div className="border border-slate-800 bg-[#07090E] p-3">
-              <div className="text-[11px] text-slate-400">Surface Pressure</div>
+              <div className="text-[11px] text-slate-400">
+                {isEn ? 'Surface Pressure' : 'Pression au sol'}
+              </div>
               <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-slate-100">
                 {Math.round(curr.surface_pressure)}
                 <span className="ml-1 text-xs font-normal text-slate-400">hPa</span>
               </div>
               <div className="mt-0.5 font-mono text-[11px] tabular-nums text-slate-500">
-                Air Mass {solarPosition.airMass !== null ? solarPosition.airMass.toFixed(2) : 'Night'}
+                {isEn ? 'Air mass' : 'Masse d’air'}{' '}
+                {solarPosition.airMass !== null
+                  ? solarPosition.airMass.toFixed(2)
+                  : isEn
+                  ? 'Night'
+                  : 'Nuit'}
               </div>
             </div>
           </div>
         ) : (
           envStatus !== 'loading' && (
             <div className="border border-slate-800 bg-[#07090E] p-4 text-xs text-slate-400">
-              {envMessage || 'Real-time weather feed unavailable at this coordinate.'}
+              {envMessage ||
+                (isEn
+                  ? 'Real-time weather feed unavailable at this coordinate.'
+                  : 'Flux météo en temps réel indisponible à cette coordonnée.')}
             </div>
           )
         )}
@@ -377,10 +456,14 @@ export const RemoteSensingPanel: React.FC<RemoteSensingPanelProps> = ({
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <div>
             <h2 className="text-base font-semibold text-slate-100">
-              Air Quality & Aerosol Optical Depth
+              {isEn
+                ? 'Air Quality & Aerosol Optical Depth'
+                : 'Qualité de l’air et épaisseur optique des aérosols'}
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              Copernicus CAMS atmospheric particulate, UV & haze telemetry
+              {isEn
+                ? 'Copernicus CAMS atmospheric telemetry: particulates, UV & haze'
+                : 'Télémétrie atmosphérique Copernicus CAMS : particules, UV et brume'}
             </p>
           </div>
           {aq && (
@@ -401,21 +484,27 @@ export const RemoteSensingPanel: React.FC<RemoteSensingPanelProps> = ({
           <div className="space-y-4">
             <div className="grid grid-cols-3 gap-3">
               <div className="border border-slate-800 bg-[#07090E] p-3">
-                <div className="text-[11px] text-slate-400">US AQI</div>
+                <div className="text-[11px] text-slate-400">
+                  {isEn ? 'US AQI Index' : 'Indice IQA (US)'}
+                </div>
                 <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-slate-100">
                   {aq.us_aqi ?? '--'}
                 </div>
               </div>
 
               <div className="border border-slate-800 bg-[#07090E] p-3">
-                <div className="text-[11px] text-slate-400">Aerosol Depth (AOD)</div>
+                <div className="text-[11px] text-slate-400">
+                  {isEn ? 'Aerosols (AOD)' : 'Aérosols (AOD)'}
+                </div>
                 <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-cyan-300">
                   {aq.aerosol_optical_depth !== undefined ? aq.aerosol_optical_depth.toFixed(2) : '--'}
                 </div>
               </div>
 
               <div className="border border-slate-800 bg-[#07090E] p-3">
-                <div className="text-[11px] text-slate-400">UV Index (Live)</div>
+                <div className="text-[11px] text-slate-400">
+                  {isEn ? 'UV Index (Live)' : 'Indice UV (Direct)'}
+                </div>
                 <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-amber-300">
                   {aq.uv_index !== undefined ? aq.uv_index.toFixed(1) : '--'}
                 </div>
@@ -424,12 +513,12 @@ export const RemoteSensingPanel: React.FC<RemoteSensingPanelProps> = ({
 
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {[
-                { label: 'PM2.5', val: aq.pm2_5, unit: 'µg/m³' },
+                { label: isEn ? 'PM2.5' : 'PM2,5', val: aq.pm2_5, unit: 'µg/m³' },
                 { label: 'PM10', val: aq.pm10, unit: 'µg/m³' },
                 { label: 'Ozone (O₃)', val: aq.ozone, unit: 'µg/m³' },
                 { label: 'NO₂', val: aq.nitrogen_dioxide, unit: 'µg/m³' },
                 { label: 'SO₂', val: aq.sulphur_dioxide, unit: 'µg/m³' },
-                { label: 'Surface Dust', val: aq.dust, unit: 'µg/m³' },
+                { label: isEn ? 'Dust' : 'Poussières', val: aq.dust, unit: 'µg/m³' },
               ].map((p) => (
                 <div key={p.label} className="border border-slate-800/80 bg-[#07090E] px-3 py-2">
                   <div className="text-[11px] text-slate-400">{p.label}</div>
@@ -444,7 +533,10 @@ export const RemoteSensingPanel: React.FC<RemoteSensingPanelProps> = ({
         ) : (
           aqStatus !== 'loading' && (
             <div className="border border-slate-800 bg-[#07090E] p-4 text-xs text-slate-400">
-              {aqMessage || 'Air quality telemetry unavailable for this coordinate.'}
+              {aqMessage ||
+                (isEn
+                  ? 'Air quality telemetry unavailable at this coordinate.'
+                  : 'Télémétrie qualité de l’air indisponible à cette coordonnée.')}
             </div>
           )
         )}

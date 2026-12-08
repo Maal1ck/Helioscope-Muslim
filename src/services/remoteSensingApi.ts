@@ -1,5 +1,6 @@
 import type {
   GeocodingResult,
+  Language,
   NasaPowerSolarData,
   OpenMeteoAirQualityData,
   OpenMeteoEnvironmentData,
@@ -26,15 +27,21 @@ const MONTH_KEYS = [
   'DEC',
 ] as const;
 
+export const MONTH_LABELS_BY_LANG: Record<Language, string[]> = {
+  fr: ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'],
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+};
+
 export async function searchLocationsOpenMeteo(
   query: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  lang: Language = 'fr'
 ): Promise<GeocodingResult[]> {
   const trimmed = query.trim();
   if (trimmed.length < 2) return [];
-  const res = await fetch(`/api/geocode?q=${encodeURIComponent(trimmed)}`, { signal });
+  const res = await fetch(`/api/geocode?q=${encodeURIComponent(trimmed)}&lang=${lang}`, { signal });
   if (!res.ok) {
-    throw new Error(`Geocoding error (${res.status})`);
+    throw new Error(lang === 'en' ? `Geocoding error (${res.status})` : `Erreur de géocodage (${res.status})`);
   }
   const json = await res.json();
   return Array.isArray(json?.results) ? (json.results as GeocodingResult[]) : [];
@@ -56,7 +63,7 @@ export async function fetchOpenMeteoEnvironment(
       return {
         data: null,
         status: 'error',
-        message: json?.error || 'Unable to load atmospheric telemetry.',
+        message: json?.error,
       };
     }
     return { data: json as OpenMeteoEnvironmentData, status: 'ok' };
@@ -64,7 +71,10 @@ export async function fetchOpenMeteoEnvironment(
     if ((err as Error)?.name === 'AbortError') {
       return { data: null, status: 'error', message: 'Aborted' };
     }
-    return { data: null, status: 'error', message: 'Network error fetching weather & solar radiation.' };
+    return {
+      data: null,
+      status: 'error',
+    };
   }
 }
 
@@ -84,7 +94,7 @@ export async function fetchOpenMeteoAirQuality(
       return {
         data: null,
         status: 'error',
-        message: json?.error || 'Unable to load air quality data.',
+        message: json?.error,
       };
     }
     return { data: json as OpenMeteoAirQualityData, status: 'ok' };
@@ -92,7 +102,10 @@ export async function fetchOpenMeteoAirQuality(
     if ((err as Error)?.name === 'AbortError') {
       return { data: null, status: 'error', message: 'Aborted' };
     }
-    return { data: null, status: 'error', message: 'Network error fetching air quality telemetry.' };
+    return {
+      data: null,
+      status: 'error',
+    };
   }
 }
 
@@ -114,7 +127,7 @@ export async function fetchNasaPowerSolarClimatology(
       return {
         data: null,
         status: 'error',
-        message: json?.error || 'NASA POWER satellite climatology unavailable for this coordinate.',
+        message: json?.error,
       };
     }
 
@@ -151,23 +164,23 @@ export async function fetchNasaPowerSolarClimatology(
     return {
       data: null,
       status: 'error',
-      message: 'NASA POWER satellite feed timed out. Showing orbital clear-sky insolation model.',
     };
   }
 }
 
-export function describeWmoWeatherCode(code?: number): string {
-  if (code === undefined) return 'Observing';
-  if (code === 0) return 'Clear Sky';
-  if (code === 1) return 'Mainly Clear';
-  if (code === 2) return 'Partly Cloudy';
-  if (code === 3) return 'Overcast';
-  if (code === 45 || code === 48) return 'Fog / Mist';
-  if (code >= 51 && code <= 57) return 'Drizzle';
-  if (code >= 61 && code <= 67) return 'Rain';
-  if (code >= 71 && code <= 77) return 'Snow';
-  if (code >= 80 && code <= 82) return 'Rain Showers';
-  if (code >= 85 && code <= 86) return 'Snow Showers';
-  if (code >= 95) return 'Thunderstorm';
-  return 'Variable Sky';
+export function describeWmoWeatherCode(code?: number, lang: Language = 'fr'): string {
+  const en = lang === 'en';
+  if (code === undefined) return en ? 'Observing' : 'Observation en cours';
+  if (code === 0) return en ? 'Clear Sky' : 'Ciel dégagé';
+  if (code === 1) return en ? 'Mainly Clear' : 'Majoritairement dégagé';
+  if (code === 2) return en ? 'Partly Cloudy' : 'Partiellement nuageux';
+  if (code === 3) return en ? 'Overcast' : 'Couvert';
+  if (code === 45 || code === 48) return en ? 'Fog / Mist' : 'Brouillard / Brume';
+  if (code >= 51 && code <= 57) return en ? 'Drizzle' : 'Bruine';
+  if (code >= 61 && code <= 67) return en ? 'Rain' : 'Pluie';
+  if (code >= 71 && code <= 77) return en ? 'Snow' : 'Neige';
+  if (code >= 80 && code <= 82) return en ? 'Rain Showers' : 'Averses';
+  if (code >= 85 && code <= 86) return en ? 'Snow Showers' : 'Averses de neige';
+  if (code >= 95) return en ? 'Thunderstorm' : 'Orage';
+  return en ? 'Variable Sky' : 'Ciel variable';
 }

@@ -1,6 +1,7 @@
 import type {
   AnalemmaPoint,
   DailySolarSchedule,
+  Language,
   SolarPosition,
   SunEvent,
   TrajectoryPoint,
@@ -9,7 +10,26 @@ import type {
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
 
-const COMPASS_POINTS = [
+const COMPASS_POINTS_FR = [
+  'N',
+  'NNE',
+  'NE',
+  'ENE',
+  'E',
+  'ESE',
+  'SE',
+  'SSE',
+  'S',
+  'SSO',
+  'SO',
+  'OSO',
+  'O',
+  'ONO',
+  'NO',
+  'NNO',
+];
+
+const COMPASS_POINTS_EN = [
   'N',
   'NNE',
   'NE',
@@ -28,10 +48,10 @@ const COMPASS_POINTS = [
   'NNW',
 ];
 
-export function azimuthToCompass(azimuth: number): string {
+export function azimuthToCompass(azimuth: number, lang: Language = 'fr'): string {
   const norm = ((azimuth % 360) + 360) % 360;
   const idx = Math.round(norm / 22.5) % 16;
-  return COMPASS_POINTS[idx];
+  return lang === 'en' ? COMPASS_POINTS_EN[idx] : COMPASS_POINTS_FR[idx];
 }
 
 /**
@@ -141,7 +161,8 @@ export function computeSolarPosition(
   epochMs: number,
   lat: number,
   lng: number,
-  elevationMeters = 0
+  elevationMeters = 0,
+  lang: Language = 'fr'
 ): SolarPosition {
   const jd = epochMsToJulianDay(epochMs);
   const jc = (jd - 2451545.0) / 36525.0; // Julian Century
@@ -278,20 +299,21 @@ export function computeSolarPosition(
   const shadowRatio = altitude > 0.5 ? 1 / Math.tan(altitude * DEG2RAD) : null;
   const shadowAzimuth = (azimuth + 180) % 360;
 
-  // Solar Phase classification
-  let solarPhase: SolarPosition['solarPhase'] = 'Night';
-  if (altitude >= 6) solarPhase = 'Daylight';
-  else if (altitude >= -0.833) solarPhase = 'Golden Hour';
-  else if (altitude >= -6) solarPhase = 'Civil Twilight';
-  else if (altitude >= -12) solarPhase = 'Nautical Twilight';
-  else if (altitude >= -18) solarPhase = 'Astronomical Twilight';
+  // Solar phase classification (FR / EN)
+  let solarPhase: string = lang === 'en' ? 'Night' : 'Nuit';
+  if (altitude >= 6) solarPhase = lang === 'en' ? 'Daylight' : 'Jour';
+  else if (altitude >= -0.833) solarPhase = lang === 'en' ? 'Golden Hour' : 'Heure dorée';
+  else if (altitude >= -6) solarPhase = lang === 'en' ? 'Civil Twilight' : 'Crépuscule civil';
+  else if (altitude >= -12) solarPhase = lang === 'en' ? 'Nautical Twilight' : 'Crépuscule nautique';
+  else if (altitude >= -18)
+    solarPhase = lang === 'en' ? 'Astronomical Twilight' : 'Crépuscule astronomique';
 
   return {
     altitude,
     trueAltitude,
     azimuth,
     zenith,
-    compassDirection: azimuthToCompass(azimuth),
+    compassDirection: azimuthToCompass(azimuth, lang),
     declination,
     rightAscension,
     hourAngle,

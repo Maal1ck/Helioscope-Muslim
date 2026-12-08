@@ -3,12 +3,14 @@ import { Camera, CameraOff, Compass, Crosshair, Eye, Layers, Mountain } from 'lu
 import type {
   AnalemmaPoint,
   DailySolarSchedule,
+  Language,
   SolarPosition,
   TrajectoryPoint,
 } from '../types/helioscope';
 import { azimuthToCompass, formatMinutesAsClock } from '../utils/solarMath';
 
 interface AROverlayStageProps {
+  lang: Language;
   solarPosition: SolarPosition;
   dailyTrajectory: TrajectoryPoint[];
   summerTrajectory: TrajectoryPoint[];
@@ -75,6 +77,7 @@ function shortestAngleDelta(target: number, current: number): number {
 }
 
 export const AROverlayStage: React.FC<AROverlayStageProps> = ({
+  lang,
   solarPosition,
   dailyTrajectory,
   summerTrajectory,
@@ -88,6 +91,8 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
   locationLabel,
   localClockDisplay,
 }) => {
+  const isEn = lang === 'en';
+  const westLabel = isEn ? 'W' : 'O';
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -143,7 +148,11 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
 
     setCameraError(null);
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setCameraError('Camera API unavailable in this browser. Using synthetic sky dome.');
+      setCameraError(
+        isEn
+          ? 'Camera API unavailable in this browser. Using calibrated synthetic sky dome.'
+          : 'API caméra indisponible dans ce navigateur. Utilisation du dôme céleste synthétique.'
+      );
       return;
     }
 
@@ -159,10 +168,14 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
       }
       setCameraActive(true);
     } catch {
-      setCameraError('Camera permission denied or no camera detected. Using calibrated sky dome.');
+      setCameraError(
+        isEn
+          ? 'Camera access denied or no camera detected. Using calibrated synthetic sky dome.'
+          : 'Accès caméra refusé ou aucune caméra détectée. Utilisation du dôme céleste calibré.'
+      );
       setCameraActive(false);
     }
-  }, [cameraActive]);
+  }, [cameraActive, isEn]);
 
   const toggleGyro = useCallback(async () => {
     if (gyroActive) {
@@ -177,16 +190,24 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
       try {
         const res = await DOE.requestPermission();
         if (res !== 'granted') {
-          setCameraError('Orientation sensor permission was declined. Drag viewport manually.');
+          setCameraError(
+            isEn
+              ? 'Orientation sensor permission denied. Drag the sky dome manually.'
+              : 'Autorisation du capteur d’orientation refusée. Faites glisser la vue manuellement.'
+          );
           return;
         }
       } catch {
-        setCameraError('Orientation sensor unavailable. Drag viewport manually.');
+        setCameraError(
+          isEn
+            ? 'Orientation sensor unavailable. Drag the sky dome manually.'
+            : 'Capteur d’orientation indisponible. Faites glisser la vue manuellement.'
+        );
         return;
       }
     }
     setGyroActive(true);
-  }, [gyroActive]);
+  }, [gyroActive, isEn]);
 
   useEffect(() => {
     if (!gyroActive) return;
@@ -386,7 +407,7 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
           const cardPt = projectCelestialPoint(azDeg, 0, viewAzimuth, viewPitch, fovDeg, width, height);
           if (cardPt.visible && cardPt.x > 20 && cardPt.x < width - 20 && cardPt.y > 28 && cardPt.y < height - 24) {
             const label =
-              azDeg === 0 ? 'N' : azDeg === 90 ? 'E' : azDeg === 180 ? 'S' : azDeg === 270 ? 'W' : `${azDeg}°`;
+              azDeg === 0 ? 'N' : azDeg === 90 ? 'E' : azDeg === 180 ? 'S' : azDeg === 270 ? westLabel : `${azDeg}°`;
             ctx.font = azDeg % 90 === 0 ? '700 12px "JetBrains Mono", monospace' : '500 10px "JetBrains Mono", monospace';
             ctx.fillStyle = azDeg % 90 === 0 ? '#F8FAFC' : 'rgba(203, 213, 225, 0.72)';
             ctx.textAlign = 'center';
@@ -425,7 +446,11 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
           ctx.font = '600 10px "JetBrains Mono", monospace';
           ctx.fillStyle = '#22D3EE';
           ctx.textAlign = 'center';
-          ctx.fillText(`OBSTRUCTION MASK +${obstacleElevationDeg}°`, midPt.x, midPt.y - 6);
+          ctx.fillText(
+            `${isEn ? 'OBSTRUCTION MASK' : 'MASQUE OBSTACLE'} +${obstacleElevationDeg}°`,
+            midPt.x,
+            midPt.y - 6
+          );
           ctx.textAlign = 'left';
         }
       }
@@ -458,7 +483,11 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
           ctx.fillText(`QIBLA ${qiblaBearingDeg.toFixed(1)}°`, qTop.x, by + 13);
           ctx.fillStyle = '#CBD5E1';
           ctx.font = '500 9.5px "JetBrains Mono", monospace';
-          ctx.fillText(`${Math.round(qiblaDistanceKm).toLocaleString()} km`, qTop.x, by + 24);
+          ctx.fillText(
+            `${Math.round(qiblaDistanceKm).toLocaleString(isEn ? 'en-US' : 'fr-FR')} km`,
+            qTop.x,
+            by + 24
+          );
           ctx.textAlign = 'left';
         }
       }
@@ -560,8 +589,8 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
         ctx.fillText(`${label} ${formatMinutesAsClock(min)}`, p.x, p.y - 10);
         ctx.textAlign = 'left';
       };
-      drawHorizonEvent('RISE', schedule.sunrise.azimuth, schedule.sunrise.minutesLocal);
-      drawHorizonEvent('SET', schedule.sunset.azimuth, schedule.sunset.minutesLocal);
+      drawHorizonEvent(isEn ? 'RISE' : 'LEVER', schedule.sunrise.azimuth, schedule.sunrise.minutesLocal);
+      drawHorizonEvent(isEn ? 'SET' : 'COUCHER', schedule.sunset.azimuth, schedule.sunset.minutesLocal);
 
       const sunProj = projectCelestialPoint(
         solarPosition.azimuth,
@@ -649,7 +678,7 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
         ctx.fillStyle = '#FDE68A';
         ctx.textAlign = 'center';
         ctx.fillText(
-          `SUN ${dAz >= 0 ? '→' : '←'} ${Math.abs(dAz).toFixed(0)}°`,
+          `${isEn ? 'SUN' : 'SOLEIL'} ${dAz >= 0 ? '→' : '←'} ${Math.abs(dAz).toFixed(0)}°`,
           indicatorX,
           indicatorY + 20
         );
@@ -704,7 +733,7 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
               : normAz === 180
               ? 'S'
               : normAz === 270
-              ? 'W'
+              ? westLabel
               : `${normAz}°`;
           ctx.font = normAz % 90 === 0 ? '700 11px "JetBrains Mono", monospace' : '500 10px "JetBrains Mono", monospace';
           ctx.fillStyle = normAz % 90 === 0 ? '#F59E0B' : '#94A3B8';
@@ -759,6 +788,8 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
     showObstacleLine,
     showQiblaBeacon,
     obstacleElevationDeg,
+    isEn,
+    westLabel,
   ]);
 
   return (
@@ -766,14 +797,16 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
       {/* AR Viewport Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
         <div className="flex flex-wrap items-center gap-4 text-xs text-slate-400">
-          <span className="font-semibold text-slate-100">AR Horizon Viewfinder</span>
-          <span aria-hidden="true">·</span>
-          <span className="font-mono tabular-nums text-slate-300">
-            Heading {viewAzimuth.toFixed(1)}° {azimuthToCompass(viewAzimuth)}
+          <span className="font-semibold text-slate-100">
+            {isEn ? 'AR Horizon Finder' : 'Viseur Horizon RA'}
           </span>
           <span aria-hidden="true">·</span>
           <span className="font-mono tabular-nums text-slate-300">
-            Pitch {viewPitch >= 0 ? '+' : ''}
+            {isEn ? 'Heading' : 'Cap'} {viewAzimuth.toFixed(1)}° {azimuthToCompass(viewAzimuth, lang)}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span className="font-mono tabular-nums text-slate-300">
+            {isEn ? 'Pitch' : 'Inclinaison'} {viewPitch >= 0 ? '+' : ''}
             {viewPitch.toFixed(1)}°
           </span>
         </div>
@@ -785,7 +818,7 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
             className="inline-flex items-center gap-1.5 border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-200 transition-colors hover:bg-amber-500/25 whitespace-nowrap shrink-0"
           >
             <Crosshair className="h-3.5 w-3.5" />
-            Lock to Sun
+            {isEn ? 'Center Sun' : 'Centrer Soleil'}
           </button>
 
           <button
@@ -794,7 +827,7 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
             className="inline-flex items-center gap-1.5 border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-200 transition-colors hover:bg-emerald-500/25 whitespace-nowrap shrink-0"
           >
             <Compass className="h-3.5 w-3.5" />
-            Aim Qibla
+            {isEn ? 'Aim Qibla' : 'Viser Qibla'}
           </button>
 
           <button
@@ -807,7 +840,13 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
             }`}
           >
             {cameraActive ? <CameraOff className="h-3.5 w-3.5" /> : <Camera className="h-3.5 w-3.5" />}
-            {cameraActive ? 'Stop Camera' : 'Live Camera AR'}
+            {cameraActive
+              ? isEn
+                ? 'Stop Camera'
+                : 'Arrêter caméra'
+              : isEn
+              ? 'AR Camera'
+              : 'Caméra RA'}
           </button>
 
           <button
@@ -820,7 +859,13 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
             }`}
           >
             <Compass className="h-3.5 w-3.5" />
-            {gyroActive ? 'Gyro Active' : 'Compass Gyro'}
+            {gyroActive
+              ? isEn
+                ? 'Gyro Active'
+                : 'Gyro actif'
+              : isEn
+              ? 'Gyro Compass'
+              : 'Boussole Gyro'}
           </button>
         </div>
       </div>
@@ -854,7 +899,8 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
         <div className="pointer-events-none absolute bottom-3 left-3 border border-slate-800/90 bg-[#07090E]/85 px-3 py-2 text-xs">
           <div className="font-medium text-slate-200">{locationLabel}</div>
           <div className="mt-0.5 font-mono tabular-nums text-slate-400">
-            Local {localClockDisplay} · Phase: {solarPosition.solarPhase}
+            {isEn ? 'Local time' : 'Heure locale'} {localClockDisplay} · {isEn ? 'Phase:' : 'Phase :'}{' '}
+            {solarPosition.solarPhase}
           </div>
         </div>
 
@@ -863,7 +909,7 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
             { label: 'N', az: 0 },
             { label: 'E', az: 90 },
             { label: 'S', az: 180 },
-            { label: 'W', az: 270 },
+            { label: westLabel, az: 270 },
           ].map((dir) => (
             <button
               key={dir.label}
@@ -886,7 +932,7 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
         <div className="flex flex-wrap items-center gap-2 lg:col-span-7">
           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 mr-1">
             <Layers className="h-3.5 w-3.5" />
-            Overlays:
+            {isEn ? 'Layers:' : 'Calques :'}
           </span>
           <button
             type="button"
@@ -897,7 +943,7 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
                 : 'border-slate-800 bg-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
-            Solstice Bounds
+            Solstices
           </button>
           <button
             type="button"
@@ -908,7 +954,7 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
                 : 'border-slate-800 bg-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
-            Annual Analemma
+            {isEn ? 'Annual Analemma' : 'Analemme annuel'}
           </button>
           <button
             type="button"
@@ -919,7 +965,7 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
                 : 'border-slate-800 bg-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
-            Qibla Beacon
+            {isEn ? 'Qibla Beacon' : 'Balise Qibla'}
           </button>
           <button
             type="button"
@@ -931,7 +977,7 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
             }`}
           >
             <Eye className="mr-1 inline h-3 w-3" />
-            Grid & -18°
+            {isEn ? 'Grid & -18°' : 'Grille & -18°'}
           </button>
           <button
             type="button"
@@ -950,7 +996,7 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
           <div className="flex items-center gap-2">
             <Mountain className="h-3.5 w-3.5 text-cyan-400" />
             <label htmlFor="obstacle-slider" className="text-xs text-slate-300 whitespace-nowrap">
-              Horizon Mask
+              {isEn ? 'Horizon mask' : 'Masque d’horizon'}
             </label>
           </div>
           <input
@@ -964,7 +1010,7 @@ export const AROverlayStage: React.FC<AROverlayStageProps> = ({
             className="helioscope-slider w-28 sm:w-32"
           />
           <div className="font-mono text-xs tabular-nums text-cyan-300 whitespace-nowrap">
-            +{obstacleElevationDeg}° · {unshadedHours.toFixed(1)}h clear
+            +{obstacleElevationDeg}° · {unshadedHours.toFixed(1)}h {isEn ? 'clear' : 'dégagées'}
           </div>
         </div>
       </div>

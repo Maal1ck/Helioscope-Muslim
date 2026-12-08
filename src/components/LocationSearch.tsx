@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Bookmark, MapPin, Search, X } from 'lucide-react';
 import { searchLocationsOpenMeteo } from '../services/remoteSensingApi';
-import type { GeocodingResult, GeoLocation } from '../types/helioscope';
+import type { GeocodingResult, GeoLocation, Language } from '../types/helioscope';
 
 interface LocationSearchProps {
+  lang: Language;
   currentLocation: GeoLocation;
   savedSites: GeoLocation[];
   onSelectLocation: (loc: GeoLocation) => void;
@@ -12,12 +13,14 @@ interface LocationSearchProps {
 }
 
 export const LocationSearch: React.FC<LocationSearchProps> = ({
+  lang,
   currentLocation,
   savedSites,
   onSelectLocation,
   onSaveSite,
   onDeleteSite,
 }) => {
+  const isEn = lang === 'en';
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<GeocodingResult[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -43,14 +46,18 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
       setIsLoading(true);
       setError(null);
       try {
-        const items = await searchLocationsOpenMeteo(trimmed, controller.signal);
+        const items = await searchLocationsOpenMeteo(trimmed, controller.signal, lang);
         if (!controller.signal.aborted) {
           setResults(items);
           setIsLoading(false);
         }
       } catch (err) {
         if ((err as Error)?.name === 'AbortError') return;
-        setError('Unable to reach geocoding service.');
+        setError(
+          lang === 'en'
+            ? 'Unable to reach geocoding service.'
+            : 'Impossible de joindre le service de géocodage.'
+        );
         setResults([]);
         setIsLoading(false);
       }
@@ -60,7 +67,7 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, lang]);
 
   const handleSelectResult = (item: GeocodingResult) => {
     const labelParts = [item.name, item.admin1, item.country].filter(Boolean);
@@ -68,7 +75,8 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
       lat: item.latitude,
       lng: item.longitude,
       name: labelParts.slice(0, 2).join(', '),
-      elevationMeters: typeof item.elevation === 'number' ? Math.max(0, Math.round(item.elevation)) : undefined,
+      elevationMeters:
+        typeof item.elevation === 'number' ? Math.max(0, Math.round(item.elevation)) : undefined,
     });
     setLatInput(item.latitude.toFixed(5));
     setLngInput(item.longitude.toFixed(5));
@@ -82,11 +90,19 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
     const lat = Number(latInput);
     const lng = Number(lngInput);
     if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
-      setCoordError('Latitude must be between -90° and +90°.');
+      setCoordError(
+        isEn
+          ? 'Latitude must be between -90° and +90°.'
+          : 'La latitude doit être comprise entre -90° et +90°.'
+      );
       return;
     }
     if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
-      setCoordError('Longitude must be between -180° and +180°.');
+      setCoordError(
+        isEn
+          ? 'Longitude must be between -180° and +180°.'
+          : 'La longitude doit être comprise entre -180° et +180°.'
+      );
       return;
     }
     setCoordError(null);
@@ -94,7 +110,7 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
       lat,
       lng,
       name: `${lat >= 0 ? lat.toFixed(4) + '°N' : Math.abs(lat).toFixed(4) + '°S'}, ${
-        lng >= 0 ? lng.toFixed(4) + '°E' : Math.abs(lng).toFixed(4) + '°W'
+        lng >= 0 ? lng.toFixed(4) + '°E' : Math.abs(lng).toFixed(4) + (isEn ? '°W' : '°O')
       }`,
     });
     setCoordMode(false);
@@ -107,7 +123,9 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-slate-400">Earth Position</span>
+        <span className="text-xs font-medium text-slate-400">
+          {isEn ? 'Earth Position' : 'Position sur Terre'}
+        </span>
         <div className="flex items-center gap-3 text-xs">
           <button
             type="button"
@@ -118,7 +136,13 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
             }}
             className="text-slate-400 underline-offset-4 transition-colors hover:text-slate-100 hover:underline whitespace-nowrap"
           >
-            {coordMode ? 'Search city' : 'Enter Lat/Lng'}
+            {coordMode
+              ? isEn
+                ? 'Search city'
+                : 'Chercher ville'
+              : isEn
+              ? 'Enter Lat/Lng'
+              : 'Saisir Lat/Lng'}
           </button>
           <button
             type="button"
@@ -127,7 +151,7 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
             className="inline-flex items-center gap-1 text-amber-400 transition-colors hover:text-amber-300 disabled:text-slate-600 whitespace-nowrap"
           >
             <Bookmark className="h-3 w-3" />
-            {isAlreadySaved ? 'Saved' : 'Save Site'}
+            {isAlreadySaved ? (isEn ? 'Saved' : 'Enregistré') : isEn ? 'Save' : 'Enregistrer'}
           </button>
         </div>
       </div>
@@ -144,8 +168,8 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
                 setQuery(e.target.value);
                 setIsOpen(true);
               }}
-              placeholder="Search any city on Earth..."
-              aria-label="Search location on Earth"
+              placeholder={isEn ? 'Search any city on Earth...' : 'Rechercher une ville sur Terre...'}
+              aria-label={isEn ? 'Search a place on Earth' : 'Rechercher un lieu sur Terre'}
               className="w-full bg-transparent py-2 pl-2.5 pr-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
             />
             {query && (
@@ -155,7 +179,7 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
                   setQuery('');
                   setResults([]);
                 }}
-                aria-label="Clear search"
+                aria-label={isEn ? 'Clear search' : 'Effacer la recherche'}
                 className="text-slate-500 hover:text-slate-200"
               >
                 <X className="h-3.5 w-3.5" />
@@ -166,7 +190,9 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
           {isOpen && (results.length > 0 || isLoading || error) && (
             <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-60 overflow-y-auto border border-slate-700 bg-[#0C111C] shadow-lg">
               {isLoading && (
-                <div className="px-3 py-2 text-xs text-slate-400">Searching global gazetteer...</div>
+                <div className="px-3 py-2 text-xs text-slate-400">
+                  {isEn ? 'Searching global atlas...' : 'Recherche dans l’atlas mondial...'}
+                </div>
               )}
               {error && <div className="px-3 py-2 text-xs text-amber-300">{error}</div>}
               {results.map((item) => (
@@ -222,14 +248,16 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
             type="submit"
             className="w-full bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-amber-400"
           >
-            Apply Coordinates
+            {isEn ? 'Apply coordinates' : 'Appliquer les coordonnées'}
           </button>
         </form>
       )}
 
       {savedSites.length > 0 && (
         <div className="space-y-1">
-          <div className="text-[11px] text-slate-500">Saved Locations</div>
+          <div className="text-[11px] text-slate-500">
+            {isEn ? 'Saved sites' : 'Sites enregistrés'}
+          </div>
           <div className="flex flex-wrap gap-1.5">
             {savedSites.map((site) => {
               const active =
@@ -256,7 +284,7 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
                     <button
                       type="button"
                       onClick={() => onDeleteSite(site.name)}
-                      aria-label={`Remove ${site.name}`}
+                      aria-label={isEn ? `Remove ${site.name}` : `Supprimer ${site.name}`}
                       className="border-l border-slate-800 px-1.5 py-1 text-slate-500 hover:text-rose-400"
                     >
                       <X className="h-3 w-3" />
