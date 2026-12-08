@@ -1,0 +1,6 @@
+{
+  "name": "Helioscope",
+  "description": "Precision solar ephemeris, augmented reality sun-path tracking, and satellite remote sensing observatory for solar potential analysis and real-time environmental monitoring.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
